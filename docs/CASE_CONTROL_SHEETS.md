@@ -32,9 +32,13 @@ When Archived Cases is open, its restore list has a bounded native scroll region
 alongside the remaining active-sheet space; it cannot push the whole frame down.
 The layout class is removed when navigating out of Cases, without changing Clients
 or other workspaces. No wheel handlers, scroll corrections, data mutations or
-database migration are involved. Mobile keeps its existing responsive layout;
-very short desktop windows (480px or less, including extreme zoom) use natural
-page scrolling so every control remains reachable.
+database migration are involved. At 600px or narrower, a single toolbar contains
+a section picker with counts, Add Case where applicable, and a More button for
+secondary actions. The same spreadsheet fields are arranged into cards.
+Each card shows key references and PICs; opening it reveals the other fields and
+timeline. Sort controls remain available above the cards. The page scrolls
+naturally, including in full-screen Cases. Very short desktop windows (480px
+or less, including extreme zoom) also use natural page scrolling.
 
 ## Interaction
 
@@ -215,8 +219,12 @@ checks. Their existing record/PIC authorization remains mandatory. Other routes
 retain middleware protection. No schema migration is needed for these performance
 changes. Timeline reads/follow-up writes include Server-Timing headers for auth
 and data time; production latency still depends on network and database response.
-Due dates continue to be calculated server-side. Only leader, supervisor and
-partner roles can reassign Tax/ACC PICs; the API enforces this independently.
+Due dates continue to be calculated server-side. Senior Associates (a managed
+PIC Access job title), Leaders, Supervisors, Partners and Admins can see all
+non-archived cases and reassign their Tax/ACC PICs. Seniors retain normal
+assigned-case permissions for other writes. Reassignment is version-checked,
+records the previous and new PIC in the case timeline, and leaves Client
+Master and Allocation unchanged. Cases feature restrictions still apply.
 
 Spreadsheet changes save on leaving an input or choosing a dropdown value.
 Writes are serialized per case using the last confirmed `updated_at` version.
@@ -227,7 +235,7 @@ business-data fallback. A version conflict requires refreshing before retrying;
 it never overwrites another user's update.
 
 Bulk paste uses the same save queues, combining ordinary fields into one request
-per row and using the existing leadership-only PIC endpoint for assignments.
+per row and using the authorized PIC endpoint for assignments.
 Only two rows save concurrently; new-case creation is serialized to retain input
 order. The grid is temporarily non-editable and background case reads pause during
 a batch, preventing intervening edits from being overwritten by queued paste.
@@ -313,5 +321,9 @@ Local regression tests verify reduced requests/repaints, not a guaranteed live
 under-one-second database response. No hosting-plan or region change is made.
 
 Regression coverage: `tests/case-control-sheet.test.ts` exercises rendering,
+including phone cards where the taxpayer name is the expand button. The collapsed
+card previews its main fields without opening an editor; expanding it reveals
+the existing controls and timeline without creating a separate case record.
+Other regression checks cover
 combined filters, sorting/reset, keyboard navigation, role restrictions,
 confirmed saves, conflict rollback, background refresh and new-client linkage.

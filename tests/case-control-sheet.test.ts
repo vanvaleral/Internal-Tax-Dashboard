@@ -14,7 +14,7 @@ const dbCase = (id: string, name: string, tax: string, acc: string, category = "
   created_at: `2026-10-${id === "saved-a" ? "01" : id === "saved-b" ? "02" : "03"}T00:00:00Z`
 });
 
-async function dashboard(role = "supervisor", savedUi = {}, offline = false, query = "", expectBlocked = false) {
+async function dashboard(role = "supervisor", savedUi = {}, offline = false, query = "", expectBlocked = false, employmentTitle = "") {
   const warnings: string[] = [], writes: any[] = [], reads: string[] = [];
   const vc = new VirtualConsole();
   vc.on("jsdomError", error => warnings.push(error.message));
@@ -66,7 +66,7 @@ async function dashboard(role = "supervisor", savedUi = {}, offline = false, que
       return { ok: true, status: 200, json: async () => ({ data, ...(init.method === "POST" ? { announcementStatus } : {}) }) };
     }
     reads.push(url);
-    const body = url === "/api/profile" ? { user: { id: "auth-user-1" }, profile: { id: "tax-a", role, display_name: "tax-a", team_division: "Tax Team", directory_active: true } }
+    const body = url === "/api/profile" ? { user: { id: "auth-user-1" }, profile: { id: "tax-a", role, display_name: "tax-a", team_division: "Tax Team", directory_active: true, employment_title: employmentTitle } }
       : url === "/api/clients" ? { data: [{ id: "master-1", client_code: "CL-00001", legal_name: "Alpha", status: "Active", tax_pic_profile_id: "tax-a", accounting_pic_profile_id: "acc-a", tax_pic_name: "tax-a", accounting_pic_name: "acc-a" }] }
       : url === "/api/cases" ? { data: rows }
       : url === "/api/announcements" ? { announcements }
@@ -1401,6 +1401,78 @@ test("sheet edits publish only confirmed values, serialize versions, preserve pe
     assert.equal(record.subject, "First edit"); assert.equal(currentSubject.value, "First edit");
     assert.match(d.w.document.getElementById("case-sheet-status").textContent, /Not saved.*another user/);
     assert.equal(d.api.state.syncIssues.length, 0, "rolled-back edits must not appear as local pending changes");
+  } finally { d.dom.window.close(); }
+});
+
+test("the compact Cases toolbar switches sections and dismisses secondary actions", async () => {
+  const d = await dashboard();
+  try {
+    const doc = d.w.document;
+    const picker = doc.querySelector(".case-section-picker");
+    assert.deepEqual(Array.from(picker.options, (o:any) => o.value), ["himbauan","pemeriksaan","register","psa"]);
+    assert.equal(picker.value, "himbauan");
+    picker.value = "pemeriksaan";
+    picker.dispatchEvent(new d.w.Event("change",{bubbles:true}));
+    await tick();
+    assert.equal(d.api.state.casesTab, "pemeriksaan");
+    const more = doc.querySelector(".case-more");
+    more.click();
+    assert.equal(more.getAttribute("aria-expanded"), "true");
+    more.dispatchEvent(new d.w.KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+    assert.equal(more.getAttribute("aria-expanded"), "false");
+    more.click();
+    doc.body.click();
+    assert.equal(more.getAttribute("aria-expanded"), "false");
+  } finally { d.dom.window.close(); }
+});
+
+test("mobile Cases cards reuse the sheet fields and leave detailed fields behind the row toggle", async () => {
+  const d = await dashboard();
+  try {
+    const row = d.w.document.querySelector('[data-case-sheet-row="saved-a"]');
+    assert.equal(row.querySelector(".case-card-title").textContent, "Alpha");
+    assert.equal(row.querySelector('[data-case-grid-field="taxPicProfileId"] .case-card-value').textContent, "tax-a");
+    assert.ok(row.querySelector('[data-case-grid-field="taxPicProfileId"][data-case-card-label]:not([data-case-card-detail]) select'));
+    assert.ok(row.querySelector('[data-case-grid-field="subject"][data-case-card-label][data-case-card-detail] input'));
+    row.querySelector("[data-toggle-himbauan-progress]").click();
+    await tick();
+    assert.equal(d.w.document.querySelector('[data-toggle-himbauan-progress="saved-a"]').getAttribute("aria-expanded"), "true");
+    assert.ok(d.w.document.querySelector('[data-case-progress-id="saved-a"]'));
+  } finally { d.dom.window.close(); }
+});
+
+test("phone section pickers mirror available Clients and Profile tabs and route selection through the existing controls", async () => {
+  const d = await dashboard();
+  try {
+    const doc = d.w.document;
+    d.w.matchMedia = (q:string) => ({matches:/max-width/.test(q),addEventListener(){},removeEventListener(){}});
+    for (const [view,attr,next] of [["client-management-view","data-client-tab","on-demand"],["profile-view","data-profile-tab","clients"]]) {
+      doc.querySelector(`.nav-btn[data-view="${view}"]`).click();
+      await tick();
+      const root = doc.getElementById(view), picker = root.querySelector(".phone-section-picker");
+      assert.deepEqual([...picker.options].map((o:any)=>o.value), [...root.querySelectorAll(".phone-picker-tabs > button")].map((b:any)=>b.getAttribute(attr)));
+      picker.value = next;
+      picker.dispatchEvent(new d.w.Event("change",{bubbles:true}));
+      await tick();
+      assert.equal(root.querySelector(".phone-picker-tabs .solid-btn").getAttribute(attr), next);
+      assert.equal(root.querySelector(".phone-section-picker").value, next);
+    }
+  } finally { d.dom.window.close(); }
+});
+
+test("a Senior Associate can reassign another PIC's case from the grid", async () => {
+  const d = await dashboard("staff", {}, false, "", false, "Senior Tax Associate");
+  try {
+    const row = () => d.w.document.querySelector('[data-case-sheet-row="saved-b"]');
+    assert.ok(row());
+    assert.equal(row().querySelector('[data-case-sheet-field="subject"]'), null);
+    const select = row().querySelector('[data-case-sheet-field="taxPicProfileId"]');
+    assert.ok(select);
+    select.value = "tax-a";
+    await d.api.saveCaseSheetCell(select);
+    assert.equal(d.writes[0].action,"assign-pic");
+    assert.equal(d.writes[0].profileId,"tax-a");
+    assert.ok(row().querySelector('[data-case-sheet-field="subject"]'));
   } finally { d.dom.window.close(); }
 });
 

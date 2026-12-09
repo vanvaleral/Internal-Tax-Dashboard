@@ -83,6 +83,43 @@ const newStep=(d:any)=>d.w.document.getElementById("my-work-step");
 const startStep=(d:any,id="saved-task")=>{d.w.document.querySelector(`[data-start-my-work-step="${id}"]`).click();return newStep(d);};
 const typeDraft=(d:any,value:string)=>{const input=newStep(d);input.value=value;input.dispatchEvent(new d.w.Event("input",{bubbles:true}));return input;};
 
+test("adding a subtask keeps the detail pane scrolled and reveals the draft on desktop and mobile",async()=>{
+  for(const mobile of [false,true]){
+    const d=await fixture(mobile);try{
+      const detail=()=>d.w.document.querySelector(".my-work-detail");
+      d.api.state.myWork.find((task:any)=>task.id==="saved-task").steps.push(
+        ...Array.from({length:35},(_,i)=>({id:`long-step-${i}`,title:`Step ${i}`,done:false}))
+      );
+      d.api.renderMyWork();
+      const proto=d.w.HTMLElement.prototype;
+      Object.defineProperty(proto,"clientHeight",{configurable:true,get(){return 300;}});
+      proto.getBoundingClientRect=function(){
+        if(this.id==="my-work-step") {
+          const bottom=980-detail().scrollTop;
+          return {top:bottom-30,bottom};
+        }
+        if(this.hasAttribute("data-start-my-work-step")) return {top:245,bottom:275};
+        return {top:0,bottom:300};
+      };
+      detail().scrollTop=650;
+      const draft=startStep(d);
+      assert.equal(d.w.document.activeElement,draft);
+      assert.equal(detail().scrollTop,680,"only the detail pane scrolls enough to reveal the input");
+      d.delay();
+      d.key(typeDraft(d,"New step at the bottom"),"Enter");
+      await tick();
+      assert.equal(detail().scrollTop,680,"submitting does not jump to the top");
+      d.release();
+      await tick();
+      assert.equal(detail().scrollTop,680,"confirming the save preserves the scroll position");
+      assert.equal(d.writes.length,1);
+      assert.equal(d.server().steps.at(-1).title,"New step at the bottom");
+      d.w.document.querySelector('[data-select-my-work="other-task"]').click();
+      assert.equal(detail().scrollTop,0,"a different task starts at the top");
+    }finally{d.dom.window.close();}
+  }
+});
+
 test("unsubmitted new-subtask drafts survive redraws, blurred refreshes and other saves on desktop/mobile",async()=>{
   for(const mobile of [false,true]){
     const d=await fixture(mobile);try{
