@@ -9495,6 +9495,8 @@
         : "current";
       const previousTaskList = root.querySelector(".my-work-task-list");
       const previousScrollTop = previousTaskList?.dataset.myWorkScrollContext === scrollContext ? previousTaskList.scrollTop : 0;
+      const previousDetail = root.querySelector(".my-work-detail");
+      const detailScrollTop = previousDetail?.dataset.myWorkDetailTask === state.selectedMyWorkId ? previousDetail.scrollTop : 0;
       const myWorkOrderGroups = {};
       const ordered = (key, tasks) => {
         const result = window.MyWorkReorder?.sort(tasks, state.myWorkOrder[key]) || tasks;
@@ -9582,7 +9584,7 @@
               </div>
               ${state.myWorkTab === "current" ? `<div class="my-work-composer"><span aria-hidden="true">+</span><input id="my-work-title" aria-label="Task title" placeholder="Add a task. Press Enter" /></div>` : ""}
             </div>
-            ${showMyWorkDetail ? `<aside class="my-work-detail ${shouldAnimateDrawer ? "is-opening" : ""}" ${selected.deleting ? "inert" : ""}>
+            ${showMyWorkDetail ? `<aside class="my-work-detail ${shouldAnimateDrawer ? "is-opening" : ""}" data-my-work-detail-task="${escapeAttr(selected.id)}" ${selected.deleting ? "inert" : ""}>
               <button class="my-work-detail-close" data-close-my-work-detail="yes" aria-label="Close task details" title="Close task details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
               <button class="my-work-detail-back" data-close-my-work-detail="yes" aria-label="Back to task list">&#8592; Back to tasks</button>
               ${selected ? `
@@ -9619,11 +9621,24 @@
       }
       const titleInput = document.getElementById("my-work-title-detail");
       if (titleInput) { titleInput.style.height = "auto"; titleInput.style.height = `${titleInput.scrollHeight}px`; }
-      // The drawer rebuilds this scroll container; preserve its viewport before paint.
+      // Restore both scroll containers after the detail title has been resized.
       root.querySelector(".my-work-task-list").scrollTop = previousScrollTop;
+      const detail = root.querySelector(".my-work-detail");
+      if (detail) detail.scrollTop = detailScrollTop;
       if (state.newMyWorkTaskId) window.setTimeout(() => { state.newMyWorkTaskId = ""; }, 260);
       if (state.movingMyWorkTaskId) window.setTimeout(() => { state.movingMyWorkTaskId = ""; }, 380);
       if (state.restoringMyWorkTaskId) window.setTimeout(() => { state.restoringMyWorkTaskId = ""; }, 380);
+    }
+
+    function focusMyWorkStepControl(control) {
+      const detail = control?.closest(".my-work-detail");
+      if (!detail) return;
+      control.focus({ preventScroll: true });
+      const { top, bottom } = control.getBoundingClientRect();
+      const visibleTop = detail.getBoundingClientRect().top + detail.clientTop;
+      const visibleBottom = visibleTop + detail.clientHeight;
+      if (bottom > visibleBottom) detail.scrollTop += bottom - visibleBottom;
+      else if (top < visibleTop) detail.scrollTop += top - visibleTop;
     }
 
     function finishMyWorkDrawerAnimation(event) {
@@ -13108,7 +13123,7 @@
         state.addingMyWorkStepId = startMyWorkStepTrigger.getAttribute("data-start-my-work-step");
         state.myWorkStepDrafts[state.addingMyWorkStepId] ??= "";
         commitMyWorkNavigation();
-        document.getElementById("my-work-step")?.focus({ preventScroll: true });
+        focusMyWorkStepControl(document.getElementById("my-work-step"));
         return;
       }
       if (completeMyWorkStepTrigger) { const [taskId, stepIndex] = completeMyWorkStepTrigger.getAttribute("data-my-work-step-done").split(":"); const task = state.myWork.find((item) => item.id === taskId); const step = task?.steps?.[Number(stepIndex)]; if (step) step.done = completeMyWorkStepTrigger.checked; commitUi("replace"); if (task) saveMyWorkTaskToDatabase(task); return; }
@@ -15541,8 +15556,8 @@
           state.addingMyWorkStepId = "";
           if (event.key === "Enter") { task.steps ||= []; task.steps.push({ id: crypto.randomUUID(), title, done: false }); }
           commitUi("replace");
+          focusMyWorkStepControl(document.querySelector('.my-work-detail [data-start-my-work-step]'));
           if (event.key === "Enter") saveMyWorkTaskToDatabase(task);
-          else document.querySelector('.my-work-detail [data-start-my-work-step]')?.focus({ preventScroll: true });
           return;
         }
       }
