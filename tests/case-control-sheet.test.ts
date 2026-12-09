@@ -51,7 +51,7 @@ async function dashboard(role = "supervisor", savedUi = {}, offline = false, que
         rows.push(data);
         return { ok:true,status:201,json:async()=>({data,announcementStatus:"delivered"}) };
       }
-      if (body.action === "add-progress") return { ok:true, status:200, json:async()=>({progressEntry:{id:`note-${writes.length}`,entry:body.entry,creatorName:"tax-a",createdAt:"2026-11-06T08:00:00Z"}}) };
+      if (body.action === "add-progress") return { ok:true, status:200, json:async()=>({progressEntry:{id:`note-${writes.length}`,entry:body.entry,creatorName:"tax-a",createdAt:new Date().toISOString()}}) };
       const previous = rows.find(row => row.id === body.id) || (body.id ? dbCase(body.id, body.case?.clientName, "tax-a", "acc-a", body.case?.caseCategory) : { ...dbCase(++created === 1 ? "saved-new" : `saved-new-${created}`, body.case?.clientName, "tax-a", "acc-a", body.case?.caseCategory), created_at:new Date().toISOString() });
       const data: Record<string, any> = { ...previous, client_name: body.case?.clientName || previous.client_name, subject: body.case?.subject ?? previous.subject, letter_number: body.case?.letterNumber ?? previous.letter_number, updated_at: `v${writes.length + 1}` };
       if (url === "/api/cases/workflow") data.case_workflow = applyCaseWorkflowAction(previous.case_workflow,body.command,{category:previous.case_category,actorId:"tax-a",actorName:"tax-a",taxAllowed:true,now:"2026-11-05T08:00:00Z",closed:false});
