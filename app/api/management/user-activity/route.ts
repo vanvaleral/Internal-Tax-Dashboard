@@ -12,8 +12,8 @@ export async function GET(request: Request) {
   try {
     const { data, error } = await actor.admin.rpc("management_user_activity");
     if (error || !Array.isArray(data)) return json({ error: "User activity could not be loaded." }, 503);
-    const staff = data.map(({ name, role, team, lastSignInAt, lastWorkAt, workKind }) =>
-      ({ name, role, team, lastSignInAt, lastWorkAt, workKind }));
+    const staff = data.map(({ name, role, team, lastSeenAt, lastWorkAt, workKind }) =>
+      ({ name, role, team, lastSeenAt: lastSeenAt ?? null, lastWorkAt, workKind }));
     return json({ staff, checkedAt: new Date().toISOString() });
   } catch {
     return json({ error: "User activity could not be loaded." }, 503);

@@ -4933,7 +4933,7 @@
           portfolio: ["Management / Portfolio Dashboard", "Management Workspace", "Executive portfolio summary for client-master health, fee base, and PIC coverage."],
           workload: ["Management / PIC Access", "Management Workspace", "Leadership-only directory controls for PIC roles, teams, and access status."],
           features: ["Management / PIC Features", "Management Workspace", "Configure Associate and Leader menu access, maintenance restrictions, and development notices."],
-          activity: ["Management / User Activity", "Management Workspace", "Review staff sign-ins and recorded work."],
+          activity: ["Management / User Activity", "Management Workspace", "Review dashboard visits and recorded work."],
           structure: ["Management / Structure", "Management Workspace", "Plan reporting lines without changing live roles or PIC assignments."],
           recognition: ["Management / Recognition", "Management Workspace", "Transparent points, monthly recognition, and supervisor-ready incentive estimates."],
           report: ["Management / Monthly Report", "Management Workspace", "Printable monthly partner briefing and period-end activity review."],
@@ -7108,11 +7108,11 @@
           ${state.managementTab === "activity" && window.WorkspaceFeatures.manager() ? `
             <section class="panel" data-user-activity>
               <div class="section-title"><div><h3 id="user-activity-title">User Activity</h3>
-                <p>Last sign-in and last recorded work are shown separately in WITA. This is not online status or a measure of work outside the dashboard.</p>
+                <p>Last Seen shows recent dashboard visits in WITA, even if no work was saved. It is not online status or a measure of productivity.</p>
               </div><div class="inline-controls">
                 <label>Sort by <select class="field" data-user-activity-sort>
+                  <option value="seen">Most recently seen</option><option value="seen-oldest">Least recently seen</option>
                   <option value="recent">Most recent work</option><option value="oldest">Least recent work</option>
-                  <option value="sign-in">Most recent sign-in</option>
                 </select></label>
                 <button type="button" class="ghost-btn" data-user-activity-refresh>Refresh</button>
               </div></div>
@@ -12316,7 +12316,7 @@
       return true;
     }
 
-    const userActivity = { rows: null, checkedAt: "", sort: "recent", busy: false, error: "" };
+    const userActivity = { rows: null, checkedAt: "", sort: "seen", busy: false, error: "" };
     const workActivityLabels = { case_follow_up: "Case follow-up", case_update: "Case update", task_created: "Task created", task_completed: "Task completed", case_step_completed: "Case-linked step completed" };
 
     function updateUserActivity() {
@@ -12331,16 +12331,17 @@
         userActivity.busy ? "Loading user activity..." : userActivity.error || (userActivity.checkedAt ? `${uiLabel("Last refreshed")}: ${date(userActivity.checkedAt)} WITA` : ""));
       const rows = [...(userActivity.rows || [])];
       const sort = userActivity.sort;
-      const field = sort === "sign-in" ? "lastSignInAt" : "lastWorkAt";
-      rows.sort((a, b) => (timestamp(a[field]) - timestamp(b[field])) * (sort === "oldest" ? 1 : -1) ||
+      const field = sort.startsWith("seen") ? "lastSeenAt" : "lastWorkAt";
+      const direction = sort.endsWith("oldest") ? "ascending" : "descending";
+      rows.sort((a, b) => (timestamp(a[field]) - timestamp(b[field])) * (direction === "ascending" ? 1 : -1) ||
         String(a.name).localeCompare(String(b.name)));
       root.querySelector("[data-user-activity-results]").innerHTML = safeHtml(rows.length
         ? `<div class="table-wrap" tabindex="0" role="region" aria-labelledby="user-activity-title"><table><thead><tr>
-            <th scope="col">User</th><th scope="col" aria-sort="${field === "lastSignInAt" ? "descending" : "none"}">Last sign-in</th>
-            <th scope="col" aria-sort="${field === "lastWorkAt" ? (sort === "oldest" ? "ascending" : "descending") : "none"}">Last recorded work</th>
+            <th scope="col">User</th><th scope="col" aria-sort="${field === "lastSeenAt" ? direction : "none"}">Last Seen</th>
+            <th scope="col" aria-sort="${field === "lastWorkAt" ? direction : "none"}">Last recorded work</th>
             <th scope="col">Activity type</th></tr></thead><tbody>${rows.map(row => `<tr>
             <th scope="row">${escapeHtml(row.name)}<div class="subline">${escapeHtml([row.team, row.role].filter(Boolean).join(" / "))}</div></th>
-            <td>${timeCell(row.lastSignInAt)}</td><td>${timeCell(row.lastWorkAt)}</td>
+            <td>${timeCell(row.lastSeenAt)}</td><td>${timeCell(row.lastWorkAt)}</td>
             <td>${escapeHtml(workActivityLabels[row.workKind] || "Not recorded")}</td></tr>`).join("")}</tbody></table></div>`
         : userActivity.rows ? "<p>No active staff accounts found.</p>" : "");
     }
@@ -12374,6 +12375,23 @@
       root.querySelector("[data-user-activity-refresh]").addEventListener("click", load);
       updateUserActivity();
       if (!userActivity.rows && !userActivity.error) void load();
+    }
+
+    function startDashboardPresence() {
+      let nextVisit = 0;
+      function markVisit() {
+        if (document.visibilityState !== "visible" || navigator.onLine === false || Date.now() < nextVisit) return;
+        nextVisit = Date.now() + 5 * 60 * 1000;
+        void appFetch("/api/workspace/presence", { method: "POST", keepalive: true }, "", { trackUpdate: false }).catch(() => {});
+      }
+      function markInteraction(event) {
+        if (event.isTrusted && !event.repeat) markVisit();
+      }
+      document.addEventListener("visibilitychange", markVisit);
+      window.addEventListener("focus", markVisit);
+      document.addEventListener("pointerdown", markInteraction, { capture: true, passive: true });
+      document.addEventListener("keydown", markInteraction, { capture: true });
+      window.setTimeout(markVisit, 0);
     }
 
     const monthlyLeadership = { period: "", report: null, watch: null, busy: false, watching: false, message: "", watchMessage: "" };
@@ -15745,6 +15763,7 @@
       startupOverlay?.setAttribute("aria-busy", "false");
       if (window.WorkspaceStartup) window.WorkspaceStartup.ready();
       else window.WorkspaceBoot?.report("dashboard:ready");
+      if (!IS_OFFLINE_DEMO) startDashboardPresence();
       if (scopedWorkspaceReads && state.currentView === "my-work-view" && state.myWorkTab === "archived") loadMyWorkArchive();
       const remainingLoads = [];
       if (!clientsLoadedFromDatabase) remainingLoads.push(() => loadSharedClients(true));

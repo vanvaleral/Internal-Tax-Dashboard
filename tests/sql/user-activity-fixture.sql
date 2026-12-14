@@ -1,7 +1,7 @@
 -- Run only against a fresh, disposable local database.
 create role anon;
 create role authenticated;
-create role service_role;
+create role service_role bypassrls;
 create schema auth;
 create table auth.users (id uuid primary key, last_sign_in_at timestamptz);
 create table public.staff_profiles (id uuid primary key, auth_user_id uuid, display_name text, full_name text, role text, team_division text, directory_active boolean);
@@ -45,6 +45,43 @@ begin
     or (report->0->>'lastWorkAt')::timestamptz is distinct from '2026-12-14 02:00Z'::timestamptz
     or report->1->'lastWorkAt' is distinct from 'null'::jsonb then
     raise exception 'unexpected activity summary: %', report;
+  end if;
+end $$;
+reset role;
+
+\ir ../../supabase/migrations/20261214065430_dashboard_last_seen.sql
+grant select on public.staff_profiles to service_role;
+
+do $$
+begin
+  if has_function_privilege('anon','public.record_dashboard_presence(uuid)','execute')
+    or has_function_privilege('authenticated','public.record_dashboard_presence(uuid)','execute')
+    or has_table_privilege('authenticated','public.staff_dashboard_presence','select') then
+    raise exception 'browser roles cannot read or write presence directly';
+  end if;
+end $$;
+
+set role service_role;
+select public.record_dashboard_presence('00000000-0000-0000-0000-000000000002');
+select public.record_dashboard_presence('00000000-0000-0000-0000-000000000003');
+do $$
+declare
+  person constant uuid := '00000000-0000-0000-0000-000000000002';
+  before_at timestamptz;
+  report jsonb;
+begin
+  select last_seen_at into strict before_at from public.staff_dashboard_presence where staff_profile_id = person;
+  perform public.record_dashboard_presence(person);
+  if (select last_seen_at from public.staff_dashboard_presence where staff_profile_id = person) is distinct from before_at then
+    raise exception 'second visit must not advance a fresh timestamp';
+  end if;
+  update public.staff_dashboard_presence set last_seen_at = before_at - interval '6 minutes' where staff_profile_id = person;
+  perform public.record_dashboard_presence(person);
+  report := public.management_user_activity();
+  if (select count(*) from public.staff_dashboard_presence) <> 1
+    or (report->1->>'lastSeenAt')::timestamptz is distinct from statement_timestamp()
+    or report->1->'lastWorkAt' is distinct from 'null'::jsonb then
+    raise exception 'a visit should update an active user without changing recorded work';
   end if;
 end $$;
 reset role;

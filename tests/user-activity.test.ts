@@ -23,12 +23,12 @@ test("only supervisors, partners and admins can read user activity", async () =>
   }
 });
 
-test("activity separates sign-in from work and does not expose extra RPC fields", async () => {
-  const record = { name: "Staff A", role: "staff", team: "Tax Team", lastSignInAt: "2026-12-14T04:00:00Z",
+test("activity separates Last Seen from work and does not expose sign-in or extra RPC fields", async () => {
+  const record = { name: "Staff A", role: "staff", team: "Tax Team", lastSeenAt: "2026-12-14T04:00:00Z",
     lastWorkAt: null, workKind: null };
   const route = fixture("supervisor", async (name?: string) => {
     assert.equal(name, "management_user_activity");
-    return { data: [{ ...record, email: "private@example.test", taskTitle: "Private task" }] };
+    return { data: [{ ...record, email: "private@example.test", taskTitle: "Private task", lastSignInAt: "2026-10-01T00:00:00Z" }] };
   });
   const response = await route.GET(request());
   assert.equal(response.status, 200);
@@ -51,12 +51,12 @@ test("Management keeps the User Activity entry and live reads behind the manager
   assert.match(html, /appFetch\("\/api\/management\/user-activity", \{ cache: "no-store" \}\)/);
 });
 
-test("the panel loads once, displays WITA work and sign-ins separately, and sorts without refetching", async () => {
+test("the panel loads once, displays WITA work and visits separately, and sorts without refetching", async () => {
   const html = readFileSync(new URL("../public/demo.html", import.meta.url), "utf8");
   const start = html.indexOf("    const userActivity =");
-  const end = html.indexOf("    const monthlyLeadership =", start);
+  const end = html.indexOf("    function startDashboardPresence()", start);
   const dom = new JSDOM(`<section data-user-activity><h3 id="user-activity-title">User Activity</h3>
-    <select data-user-activity-sort><option value="recent">Recent</option><option value="oldest">Oldest</option></select>
+    <select data-user-activity-sort><option value="seen">Recent</option><option value="oldest">Oldest work</option></select>
     <button data-user-activity-refresh>Refresh</button><p data-user-activity-status></p><div data-user-activity-results></div>
     </section>`, { runScripts: "outside-only" });
   try {
@@ -66,8 +66,8 @@ test("the panel loads once, displays WITA work and sign-ins separately, and sort
     w.appFetch = async () => {
       reads++;
       return { ok: true, json: async () => ({ checkedAt: "2026-12-14T01:00:00Z", staff: [
-        { name: "<Staff A>", lastSignInAt: "2026-12-14T01:00:00Z", lastWorkAt: "2026-12-14T00:15:00Z", workKind: "task_completed" },
-        { name: "Staff B", lastSignInAt: "2026-12-14T00:30:00Z", lastWorkAt: null, workKind: null }
+        { name: "<Staff A>", lastSeenAt: "2026-12-14T01:00:00Z", lastWorkAt: "2026-12-14T00:15:00Z", workKind: "task_completed" },
+        { name: "Staff B", lastSeenAt: "2026-12-14T00:30:00Z", lastWorkAt: null, workKind: null }
       ] }) };
     };
     w.eval(`const IS_OFFLINE_DEMO = false; const uiLabel = value => value;
@@ -78,11 +78,11 @@ test("the panel loads once, displays WITA work and sign-ins separately, and sort
     await new Promise(resolve => setImmediate(resolve));
     const first = () => w.document.querySelector("tbody tr");
     assert.equal(first().querySelector("th").textContent, "<Staff A>");
-    assert.match(first().textContent, /09:00.*08:15.*Task completed/s);
+    assert.match(first().textContent, /09:00[\s\S]*08:15[\s\S]*Task completed/);
     const sort = w.document.querySelector("[data-user-activity-sort]");
     sort.value = "oldest";
     sort.dispatchEvent(new w.Event("change"));
-    assert.match(first().textContent, /Staff B.*Not recorded/s);
+    assert.match(first().textContent, /Staff B[\s\S]*Not recorded/);
     assert.equal(reads, 1);
     w.document.querySelector("[data-user-activity-refresh]").click();
     await new Promise(resolve => setImmediate(resolve));
