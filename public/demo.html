@@ -4933,6 +4933,7 @@
           portfolio: ["Management / Portfolio Dashboard", "Management Workspace", "Executive portfolio summary for client-master health, fee base, and PIC coverage."],
           workload: ["Management / PIC Access", "Management Workspace", "Leadership-only directory controls for PIC roles, teams, and access status."],
           features: ["Management / PIC Features", "Management Workspace", "Configure Associate and Leader menu access, maintenance restrictions, and development notices."],
+          activity: ["Management / User Activity", "Management Workspace", "Review staff sign-ins and recorded work."],
           structure: ["Management / Structure", "Management Workspace", "Plan reporting lines without changing live roles or PIC assignments."],
           recognition: ["Management / Recognition", "Management Workspace", "Transparent points, monthly recognition, and supervisor-ready incentive estimates."],
           report: ["Management / Monthly Report", "Management Workspace", "Printable monthly partner briefing and period-end activity review."],
@@ -7030,6 +7031,7 @@
                 <button class="${state.managementTab === "portfolio" ? "solid-btn" : "ghost-btn"}" data-management-tab="portfolio">Portfolio Dashboard</button>
                 ${window.WorkspaceFeatures.manager() ? `<button class="${state.managementTab === "workload" ? "solid-btn" : "ghost-btn"}" data-management-tab="workload">PIC Access</button><button class="${state.managementTab === "features" ? "solid-btn" : "ghost-btn"}" data-management-tab="features">PIC Features</button>` : ""}
                 ${window.WorkspaceFeatures.manager() ? `<button class="${showStructure ? "solid-btn" : "ghost-btn"}" data-management-tab="structure">Structure</button>` : ""}
+                ${window.WorkspaceFeatures.manager() ? `<button class="${state.managementTab === "activity" ? "solid-btn" : "ghost-btn"}" data-management-tab="activity">User Activity</button>` : ""}
                 <button class="${state.managementTab === "recognition" ? "solid-btn" : "ghost-btn"}" data-management-tab="recognition">Recognition</button>
                 <button class="${state.managementTab === "announcements" ? "solid-btn" : "ghost-btn"}" data-management-tab="announcements">Notifications</button>
               </div>
@@ -7103,6 +7105,20 @@
           ` : ``}
 
           ${state.managementTab === "features" && window.WorkspaceFeatures.manager() ? window.WorkspaceFeatures.editor() : ""}
+          ${state.managementTab === "activity" && window.WorkspaceFeatures.manager() ? `
+            <section class="panel" data-user-activity>
+              <div class="section-title"><div><h3 id="user-activity-title">User Activity</h3>
+                <p>Last sign-in and last recorded work are shown separately in WITA. This is not online status or a measure of work outside the dashboard.</p>
+              </div><div class="inline-controls">
+                <label>Sort by <select class="field" data-user-activity-sort>
+                  <option value="recent">Most recent work</option><option value="oldest">Least recent work</option>
+                  <option value="sign-in">Most recent sign-in</option>
+                </select></label>
+                <button type="button" class="ghost-btn" data-user-activity-refresh>Refresh</button>
+              </div></div>
+              <p class="subline" role="status" data-user-activity-status></p>
+              <div data-user-activity-results></div>
+            </section>` : ""}
           ${showStructure ? `<section class="panel" data-structure-host><p role="status">${structureError || "Loading Structure..."}</p>${structureError ? '<button type="button" class="ghost-btn" data-retry-structure>Retry</button>' : ""}</section>` : ""}
 
           ${state.managementTab === "workload" && window.WorkspaceFeatures.manager() ? `
@@ -7240,6 +7256,7 @@
         </div>
       `);
       if (showStructure) mountManagementStructure(root.querySelector("[data-structure-host]"));
+      if (state.managementTab === "activity" && window.WorkspaceFeatures.manager()) mountUserActivity();
     }
 
     let allocationSheet = null, allocationSheetFlight = null, allocationSheetError = "";
@@ -12208,14 +12225,14 @@
         annualTeam: ["accounting", "tax"],
         casesTab: ["himbauan", "pemeriksaan", "register", "psa"],
         clientManagementTab: ["active", "on-demand", "free-of-charge", "inactive", "proposal", "contracts", ...(canManageClientTrash() ? ["deleted"] : [])],
-        managementTab: ["overview", "trends", "portfolio", "workload", "features", "structure", "recognition", "report", "announcements"]
+        managementTab: ["overview", "trends", "portfolio", "workload", "features", "structure", "activity", "recognition", "report", "announcements"]
       };
       // Repair navigation only, never discard preferences, drafts or confirmed business data.
       for (const [key, values] of Object.entries(choices)) if (!values.includes(state[key])) state[key] = values[0];
       if (IS_CASES_FULLSCREEN) state.currentView = "cases-view";
       window.WorkspaceFeatures.setRole(state.role);
       state.currentView = window.WorkspaceFeatures.normalize(state.currentView);
-      if (state.managementTab === "report" || ["workload", "features", "structure"].includes(state.managementTab) && !window.WorkspaceFeatures.manager()) state.managementTab = "overview";
+      if (state.managementTab === "report" || ["workload", "features", "structure", "activity"].includes(state.managementTab) && !window.WorkspaceFeatures.manager()) state.managementTab = "overview";
     }
 
     function normalizeMobileWorkspaceView() {
@@ -12297,6 +12314,66 @@
       });
       void load();
       return true;
+    }
+
+    const userActivity = { rows: null, checkedAt: "", sort: "recent", busy: false, error: "" };
+    const workActivityLabels = { case_follow_up: "Case follow-up", case_update: "Case update", task_created: "Task created", task_completed: "Task completed", case_step_completed: "Case-linked step completed" };
+
+    function updateUserActivity() {
+      const root = document.querySelector("[data-user-activity]");
+      if (!root || !window.WorkspaceFeatures.manager()) return;
+      const format = new Intl.DateTimeFormat(window.WorkspaceLanguage?.get() === "id" ? "id-ID" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Makassar" });
+      const timestamp = value => Date.parse(value) || 0;
+      const date = value => timestamp(value) ? format.format(new Date(value)) : uiLabel("Not recorded");
+      const timeCell = value => timestamp(value) ? `<time datetime="${escapeAttr(value)}">${escapeHtml(date(value))}</time>` : escapeHtml(date(value));
+      root.querySelector("[data-user-activity-refresh]").disabled = userActivity.busy || IS_OFFLINE_DEMO;
+      root.querySelector("[data-user-activity-status]").textContent = uiLabel(IS_OFFLINE_DEMO ? "Connect to the workspace to load user activity." :
+        userActivity.busy ? "Loading user activity..." : userActivity.error || (userActivity.checkedAt ? `${uiLabel("Last refreshed")}: ${date(userActivity.checkedAt)} WITA` : ""));
+      const rows = [...(userActivity.rows || [])];
+      const sort = userActivity.sort;
+      const field = sort === "sign-in" ? "lastSignInAt" : "lastWorkAt";
+      rows.sort((a, b) => (timestamp(a[field]) - timestamp(b[field])) * (sort === "oldest" ? 1 : -1) ||
+        String(a.name).localeCompare(String(b.name)));
+      root.querySelector("[data-user-activity-results]").innerHTML = safeHtml(rows.length
+        ? `<div class="table-wrap" tabindex="0" role="region" aria-labelledby="user-activity-title"><table><thead><tr>
+            <th scope="col">User</th><th scope="col" aria-sort="${field === "lastSignInAt" ? "descending" : "none"}">Last sign-in</th>
+            <th scope="col" aria-sort="${field === "lastWorkAt" ? (sort === "oldest" ? "ascending" : "descending") : "none"}">Last recorded work</th>
+            <th scope="col">Activity type</th></tr></thead><tbody>${rows.map(row => `<tr>
+            <th scope="row">${escapeHtml(row.name)}<div class="subline">${escapeHtml([row.team, row.role].filter(Boolean).join(" / "))}</div></th>
+            <td>${timeCell(row.lastSignInAt)}</td><td>${timeCell(row.lastWorkAt)}</td>
+            <td>${escapeHtml(workActivityLabels[row.workKind] || "Not recorded")}</td></tr>`).join("")}</tbody></table></div>`
+        : userActivity.rows ? "<p>No active staff accounts found.</p>" : "");
+    }
+
+    function mountUserActivity() {
+      const root = document.querySelector("[data-user-activity]");
+      if (!root || !window.WorkspaceFeatures.manager()) return;
+      const sort = root.querySelector("[data-user-activity-sort]");
+      sort.value = userActivity.sort;
+      sort.addEventListener("change", () => { userActivity.sort = sort.value; updateUserActivity(); });
+      async function load() {
+        if (userActivity.busy || IS_OFFLINE_DEMO) return;
+        userActivity.busy = true;
+        userActivity.error = "";
+        updateUserActivity();
+        try {
+          const response = await appFetch("/api/management/user-activity", { cache: "no-store" });
+          const result = await response.json();
+          if (!response.ok || !Array.isArray(result.staff)) throw new Error("Could not load activity");
+          userActivity.rows = result.staff;
+          userActivity.checkedAt = result.checkedAt;
+        } catch {
+          userActivity.rows = null;
+          userActivity.checkedAt = "";
+          userActivity.error = "User activity could not be loaded. Try refreshing.";
+        } finally {
+          userActivity.busy = false;
+          updateUserActivity();
+        }
+      }
+      root.querySelector("[data-user-activity-refresh]").addEventListener("click", load);
+      updateUserActivity();
+      if (!userActivity.rows && !userActivity.error) void load();
     }
 
     const monthlyLeadership = { period: "", report: null, watch: null, busy: false, watching: false, message: "", watchMessage: "" };
@@ -12515,6 +12592,12 @@
       dialog.showModal();
     }
 
+    function taxClaimEditorUrl(claimId, printId) {
+      const params = new URLSearchParams({ theme: "slate", header: "orbit", orbitEdge: "straight", claimId });
+      if (printId) params.set("printId", printId);
+      return `/tax-claim-template.html?${params}`;
+    }
+
     async function openMonthlyTaxClaim(client) {
       if (!state.activeMonthlyPeriod || !client?.databaseId) {
         window.alert(uiLabel("Generate and open a monthly period before creating a tax claim."));
@@ -12536,7 +12619,7 @@
         saveMonthlyProgress();
         saveMonthlyClientPatch(client, { claimStatus: client.claimStatus, paymentStatus: client.paymentStatus, lastUpdated: client.lastUpdated });
         claimWindow.name = JSON.stringify({ type: "monthly-tax-claim-bootstrap", claimId: result.data.id, data: result.data, viewerId: result.viewerId });
-        claimWindow.location.replace(`/tax-claim-template.html?theme=slate&claimId=${encodeURIComponent(result.data.id)}`);
+        claimWindow.location.replace(taxClaimEditorUrl(result.data.id));
         loadSavedTaxClaims();
       } catch (error) {
         claimWindow.close();
@@ -13309,12 +13392,12 @@
       if (openClaimPrintTrigger) {
         const id = openClaimPrintTrigger.getAttribute("data-open-claim-print");
         const claimId = openClaimPrintTrigger.getAttribute("data-claim-id");
-        window.open(`/tax-claim-template.html?theme=slate&claimId=${encodeURIComponent(claimId)}&printId=${encodeURIComponent(id)}`, "_blank", "noopener,noreferrer");
+        window.open(taxClaimEditorUrl(claimId, id), "_blank", "noopener,noreferrer");
         return;
       }
       if (openSavedClaimTrigger) {
         const id = openSavedClaimTrigger.getAttribute("data-open-saved-claim");
-        window.open(`/tax-claim-template.html?theme=slate&claimId=${encodeURIComponent(id)}`, "_blank", "noopener,noreferrer");
+        window.open(taxClaimEditorUrl(id), "_blank", "noopener,noreferrer");
         return;
       }
 
@@ -13675,12 +13758,13 @@
         return;
       }
       if (managementTabTrigger) {
-        if (["workload", "features", "structure"].includes(managementTabTrigger.getAttribute("data-management-tab")) && !window.WorkspaceFeatures.manager()) return;
+        if (["workload", "features", "structure", "activity"].includes(managementTabTrigger.getAttribute("data-management-tab")) && !window.WorkspaceFeatures.manager()) return;
         if (managementTabTrigger.getAttribute("data-management-tab") !== "workload") {
           latestStaffClaimCode = "";
           latestStaffClaimFor = "";
         }
         state.managementTab = managementTabTrigger.getAttribute("data-management-tab");
+        if (state.managementTab === "activity") userActivity.error = "";
         commitWorkspaceNavigation("push");
         if (state.managementTab === "workload") loadStaffAccessDirectory();
         return;

@@ -72,8 +72,15 @@ test("tax claim generation can update the non-blocking database status", () => {
 test("tax claim opens immediately and submits the latest payable values", () => {
   assert.match(demo, /const claimWindow = window\.open\("", "_blank"\)/);
   assert.match(demo, /obligations: client\.obligations/);
-  assert.match(demo, /claimWindow\.location\.replace\(`/);
+  assert.match(demo, /claimWindow\.location\.replace\(taxClaimEditorUrl\(result\.data\.id\)\)/);
   assert.match(demo, /claimWindow\.name = JSON\.stringify\(\{ type: "monthly-tax-claim-bootstrap"/);
+});
+
+test("new claims, saved drafts and print snapshots share the approved Cyan Orbit design", () => {
+  assert.match(demo, /new URLSearchParams\(\{ theme: "slate", header: "orbit", orbitEdge: "straight", claimId \}\)/);
+  assert.match(demo, /if \(printId\) params\.set\("printId", printId\)/);
+  assert.match(demo, /if \(openClaimPrintTrigger\) \{[^}]+window\.open\(taxClaimEditorUrl\(claimId, id\)/);
+  assert.match(demo, /if \(openSavedClaimTrigger\) \{[^}]+window\.open\(taxClaimEditorUrl\(id\)/);
 });
 
 test("monthly Edit Mode supports selection and explicit permanent deletion", () => {

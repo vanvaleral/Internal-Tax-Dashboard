@@ -51,8 +51,60 @@
     }
     .header-orbit .hero::after {
       top:auto; bottom:0; left:0; right:auto; width:100%; height:46px;
-      border:0; border-radius:0 90px 0 0; transform:none;
+      border:0; border-radius:0 clamp(64px,22%,168px) 0 0 / 0 100% 0 0; transform:none;
       background:linear-gradient(100deg,#003d79 0%,#007bc3 62%,#00b7f1 100%);
+    }
+    .header-orbit[data-orbit-edge] .hero::after {
+      border-radius:0;
+      opacity:1;
+      background:#004278;
+    }
+    .header-orbit[data-orbit-edge="straight"] .hero::after {
+      background-image:linear-gradient(100deg in oklab,#00376f,#00658f);
+    }
+    .header-orbit[data-orbit-edge="straight"] .hero::before {
+      z-index:1;
+      pointer-events:none;
+    }
+    @supports (mask-composite:intersect) {
+      .header-orbit[data-orbit-edge="straight"] .hero {
+        --orbit-band-height:46px;
+        --orbit-center:max(350px,calc(100% - 150px));
+        --orbit-radius:200px;
+        background:linear-gradient(#fff,#fff) bottom / 100% var(--orbit-band-height) no-repeat,
+          linear-gradient(165deg,#fff 0%,#f2fbff 66%,#dcf4fc 100%);
+      }
+      .header-orbit[data-orbit-edge="straight"] .hero::before {
+        top:calc(16px - var(--orbit-radius));
+        right:auto;
+        left:calc(var(--orbit-center) - var(--orbit-radius));
+        width:calc(2 * var(--orbit-radius));
+        height:calc(2 * var(--orbit-radius));
+        clip-path:inset(-52px 50% -52px -52px);
+      }
+      .header-orbit[data-orbit-edge="straight"] .hero::after {
+        inset:0;
+        width:auto;
+        height:auto;
+        background:linear-gradient(100deg in oklab,#00376f,#00658f 62%) bottom / 100% var(--orbit-band-height) no-repeat;
+        mask-image:radial-gradient(circle at var(--orbit-center) 16px,transparent calc(var(--orbit-radius) - 1px),#000 var(--orbit-radius)),
+          linear-gradient(90deg,#000 var(--orbit-center),transparent var(--orbit-center));
+        mask-composite:intersect;
+      }
+      @media screen and (max-width:680px) {
+        .header-orbit[data-orbit-edge="straight"] .hero {
+          --orbit-center:max(440px,calc(100% - 95px));
+          --orbit-radius:260px;
+        }
+      }
+      @media print {
+        .header-orbit[data-orbit-edge="straight"] .hero { --orbit-band-height:38px; }
+      }
+    }
+    .header-orbit[data-orbit-edge="diagonal"] .hero::after {
+      background-image:
+        linear-gradient(125deg in oklab,transparent 75%,#69d9ff52 75%,#69d9ff00 94%),
+        linear-gradient(100deg in oklab,#00376f,#00658f);
     }
     .header-orbit .logo-panel { background:transparent; border-color:transparent; border-radius:0; box-shadow:none; }
     .header-orbit .claim-title { transform:translateY(9px); }
@@ -178,9 +230,14 @@
   </main>
   <script src="claim-values.js"></script>
   <script>
-    const selectedTheme = new URLSearchParams(location.search).get("theme");
-    if (new URLSearchParams(location.search).get("header") === "prism") document.documentElement.classList.add("header-prism");
-    if (new URLSearchParams(location.search).get("header") === "orbit") document.documentElement.classList.add("header-orbit");
+    const designParams = new URLSearchParams(location.search);
+    const selectedTheme = designParams.get("theme");
+    if (designParams.get("header") === "prism") document.documentElement.classList.add("header-prism");
+    if (designParams.get("header") === "orbit") {
+      document.documentElement.classList.add("header-orbit");
+      const orbitEdge = designParams.get("orbitEdge");
+      if (orbitEdge === "straight" || orbitEdge === "diagonal") document.documentElement.dataset.orbitEdge = orbitEdge;
+    }
     const themes = {
       heritage: { "--navy":"#00376f", "--blue":"#005ca8", "--teal":"#00a9ee", "--mint":"#e5f6fd", "--pale":"#edf5fb", "--ink":"#102f4a", "--muted":"#60798e", "--line":"#d2e3ef", "--canvas":"#edf4f8", "--hero-end":"#002956" },
       slate: { "--navy":"#005a9c", "--blue":"#007bc3", "--teal":"#00b7f1", "--mint":"#e5f8fd", "--pale":"#eef8fc", "--ink":"#17354b", "--muted":"#607d91", "--line":"#d5e7f0", "--canvas":"#edf7fa", "--hero-end":"#003d79" }
