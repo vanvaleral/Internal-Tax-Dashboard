@@ -22,6 +22,7 @@ function mapAnnouncement(row: any, sender: string) {
     message: row.announcements?.message,
     sourceType: row.announcements?.source_type || null,
     reviewId: row.announcements?.source_type === "team_review" ? row.announcements.source_id : null,
+    reviewReleased: row.announcements?.source_type === "team_review" && String(row.announcements.event_key || "").endsWith(":publish"),
     audience: row.announcements?.source_type === "staff_directory" ? "leadership" : row.announcements?.audience,
     createdAt: row.announcements?.created_at,
     sender,
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest) {
   const deletedById = new Map((deletedRows || []).map((row: any) => [row.announcement_id, row.deleted_at]));
   const { data, error } = await current.supabase
     .from("announcement_recipients")
-    .select("read_at, announcements(id, title, message, audience, created_at, sender_profile_id, source_type, source_id)")
+    .select("read_at, announcements(id, title, message, audience, created_at, sender_profile_id, source_type, source_id, event_key)")
     .eq("staff_profile_id", current.profile.id)
     .order("announcement_id", { ascending: false });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

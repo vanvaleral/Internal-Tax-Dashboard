@@ -1,6 +1,7 @@
 (() => {
   const root = document.getElementById("cycle"), status = document.getElementById("cycle-status");
   const params = new URLSearchParams(location.search), manage = params.get("manage") === "1";
+  document.documentElement.classList.toggle("dark", params.get("theme") === "dark");
   const id = params.get("id"), url = "/api/team-reviews";
   let state, response, step = 0, busy = false;
   function el(tag, text, parent = root) {
@@ -52,7 +53,7 @@
     new URLSearchParams({id:cycleId,...(management ? {manage:"1"} : {})});
   function showList() {
     heading("Kelola evaluasi");
-    el("p","Test hanya masuk ke notifikasi Anda. Evaluasi tim mengundang semua akun staf aktif.");
+    el("p","Dalam test pribadi, Anda dapat menilai staf aktif selain Partner. Hanya Anda yang bisa mengisi test dan menerima notifikasinya. Evaluasi tim mengundang semua akun staf aktif.");
     const title = field("Nama evaluasi","",root,"input"); title.maxLength = 160;
     const short = el("input","",el("label","Gunakan versi ringkas "));
     short.type = "checkbox";
@@ -105,7 +106,8 @@
     const {cycle,roster} = state;
     heading((cycle.sample ? "[TEST] " : "") + cycle.title);
     const back = el("a","Kembali ke daftar evaluasi"); back.href = "./team-review-cycle.html?manage=1";
-    el("p",roster.filter(p => p.submitted).length + " dari " + roster.length + " peserta sudah mengirim jawaban.");
+    el("p",cycle.sample ? (roster.some(p => p.submitted) ? "Jawaban test Anda sudah diterima." : "Hanya Anda yang dapat mengirim jawaban test.") :
+      roster.filter(p => p.submitted).length + " dari " + roster.length + " peserta sudah mengirim jawaban.");
     if (cycle.sample) {
       const sampleLink = el("a","Buka sebagai peserta test"); sampleLink.href = path(cycle.id);
       sampleLink.target = "_blank"; sampleLink.rel = "noopener";
@@ -146,8 +148,8 @@
       const publish = button("Rilis hasil",() => {
         if (confirm(cycle.sample ? "Rilis hasil test hanya kepada Anda?" : "Rilis ringkasan pribadi dan apresiasi tim kepada peserta?")) write("publish",{confirm:true});
       },root,true);
-      publish.disabled = roster.some(p => !p.reviewed);
-      if (publish.disabled) el("p","Simpan telaah untuk setiap peserta sebelum merilis.");
+      publish.disabled = roster.some(p => p.requiresReview !== false && !p.reviewed);
+      if (publish.disabled) el("p",cycle.sample ? "Simpan telaah ringkasan Anda sebelum merilis hasil test." : "Simpan telaah untuk setiap peserta sebelum merilis.");
     }
   }
   function staffResult() {
@@ -170,7 +172,7 @@
       const category = template.categories[step], picks = response.nominations[step];
       el("h3",category.title,form);
       el("p",category.prompt + " Pilih hingga tiga rekan.",form);
-      if (!roster.some(row => row.id !== self)) el("p","Tidak ada rekan lain dalam test pribadi ini.",form);
+      if (!roster.some(row => row.id !== self)) el("p",cycle.sample ? "Tidak ada rekan dalam daftar test ini. Test lama memakai daftar yang tersimpan saat dibuat." : "Tidak ada rekan lain yang dapat dinominasikan.",form);
       for (const person of roster.filter(row => row.id !== self)) {
         const label = el("label","",form); label.className = "nominee";
         const input = el("input","",label); input.type = "checkbox"; input.checked = picks.includes(person.id);

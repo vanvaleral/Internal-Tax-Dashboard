@@ -55,6 +55,7 @@ export async function GET(request: Request) {
     const user = actor.userId;
     if (manage) return json({cycle:detail,template,user,roster:roster.map(row => ({
       id:row.staff_id,name:row.name,submitted:!!row.submitted_at,reviewed:!!row.reviewed_at,
+      requiresReview:!cycle.sample || row.staff_id === cycle.owner_id,
       ...(cycle.state !== "open" ? { result:personalResult(roster as Member[],row.staff_id,template.criteria.length,true) } : {})
     })),recognition:cycle.state === "open" ? [] : teamRecognition(roster as Member[],template.categories.length)});
     if (cycle.state === "published") return json({cycle:detail,template,user,

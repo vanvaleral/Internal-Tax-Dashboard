@@ -8,7 +8,7 @@ const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.ur
 const html = read("public/demo.html");
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 
-async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Record<string, any> = {}, emptyClients = false, role = "supervisor") {
+async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Record<string, any> = {}, emptyClients = false, role = "supervisor", announcements: object[] = []) {
   const warnings: string[] = [], requests: string[] = [];
   const virtualConsole = new VirtualConsole();
   for (const type of ["warn", "error"] as const) virtualConsole.on(type, (...items: any[]) => warnings.push(items.map(item => item?.stack || String(item)).join(" ")));
@@ -18,6 +18,8 @@ async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Re
   Object.defineProperty(w, "localStorage", { value: { getItem: (key: string) => cache.get(key) ?? null, setItem: (key: string, value: string) => cache.set(key, value), removeItem: (key: string) => cache.delete(key) } });
   w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
+  w.HTMLDialogElement.prototype.close = function() { this.open = false; this.dispatchEvent(new w.Event("close")); };
   w.requestIdleCallback = () => 0; w.setInterval = () => 0; w.setTimeout = () => 0;
   w.history.replaceState = () => {}; w.history.pushState = () => {};
   w.Headers = Headers; w.Response = Response; w.structuredClone = structuredClone;
@@ -27,6 +29,8 @@ async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Re
   const featureWrites: any[] = [];
   w.fetch = async (url: string, init: any = {}) => {
     requests.push(url);
+    if (url === "/api/announcements" && init.method === "PATCH" && announcements.length)
+      return { ok: true, status: 200, json: async () => ({}) };
     if (url === "/api/feature-access" && init.method === "PUT") {
       const body = JSON.parse(init.body); featureWrites.push(body);
       featureAccess = { policy: body.policy, version: featureAccess.version + 1, ready: true };
@@ -35,7 +39,7 @@ async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Re
     assert.equal(init.method || "GET", "GET", "startup must not write business records");
     const body = url === "/api/profile" ? { user: { id: "auth-user-1" }, featureAccess, profile: { id: "staff-1", display_name: "Supervisor", role, team_division: "Accounting Team", directory_active: true } }
       : url === "/api/clients" ? { data: emptyClients ? [] : [{ id: "client-1", client_code: "CL-00001", legal_name: "Confirmed database client", company_form: "PT", status: "Active" }] }
-      : { data: [], tasks: [], staff: [], announcements: [] };
+      : { data: [], tasks: [], staff: [], announcements };
     return { ok: true, status: 200, json: async () => structuredClone(body) };
   };
   w.eval(read("public/vendor/purify.min.js")); w.eval(read("public/workspace-sync.js")); w.eval(read("public/feature-access.js")); w.eval(read("public/annual-sheet-dashboard.js"));
@@ -43,6 +47,32 @@ async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Re
   await w.eval(html.match(/<script>([\s\S]*?)<\/script>/)![1]); await tick(); await tick();
   return { dom, w, requests, warnings, cache, featureWrites };
 }
+
+test("a Team Review inbox card opens in the dashboard and marks the invitation read", async () => {
+  const reviewId = "12345678-1234-1234-1234-123456789abc";
+  const base = { sourceType:"team_review",reviewId,readAt:null,createdAt:"2026-12-16T00:00:00Z",sender:"Supervisor",audience:"all",message:"Year-end review" };
+  const d = await openDashboard("announcement-view","monthly",{},false,"staff",[
+    {...base,id:"invite",title:"Invitation"}, {...base,id:"results",title:"Results",reviewReleased:true}
+  ]);
+  try {
+    const doc = d.w.document;
+    doc.querySelector("[data-open-announcement-inbox]").click();
+    await tick();
+    const card = doc.querySelector('#announcement-inbox-root [data-read-announcement="invite"]');
+    assert.match(card.textContent,/Isi kuesioner/);
+    assert.match(doc.querySelector('#announcement-inbox-root [data-read-announcement="results"]').textContent,/Lihat ringkasan pribadi/);
+    assert.equal(card.querySelector("button,a"),null);
+    card.click(); await tick();
+    const reader = doc.querySelector("dialog.review-reader");
+    assert.equal(reader.open,true);
+    const frame = reader.querySelector("iframe");
+    assert.equal(new URL(frame.src).searchParams.get("id"),reviewId);
+    assert.equal(doc.querySelector('#announcement-inbox-root [data-read-announcement="invite"]'),null);
+    reader.querySelector("button").click();
+    assert.equal(reader.open,false);
+    assert.equal(reader.querySelector("iframe"),frame);
+  } finally { d.dom.window.close(); }
+});
 
 test("Team Review loads inline only on demand and survives Management tab switches", async () => {
   const d = await openDashboard("dashboard-view", "monthly", { managementTab: "overview" }, false, "partner");

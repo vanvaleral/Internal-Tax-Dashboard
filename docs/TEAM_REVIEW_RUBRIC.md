@@ -23,11 +23,14 @@ the transactional lifecycle function. It sends nothing by itself.
 1. Apply and verify the cycle migration before deploying the UI. Save a new
    questionnaire version if the latest still uses the old scoring direction.
 2. In Management > Team Review > Kelola evaluasi, choose **Buat test pribadi**.
-   Only the creator is invited. Submit a self-review from Notification Center
+   Only the creator is invited. New tests include active staff with logins
+   as rating subjects, excluding Partners (a Partner creator still sees their
+   own self-review). Existing test rosters are unchanged. Submit from Notification Center
    or **Buka sebagai peserta test**, then return to Management to close it.
 3. Open your name, enter strengths, development feedback and supervisor
    advice, then select **Simpan telaah** and **Rilis hasil**. Check the new
-   private notification. The test has no other reviewers, so peer scores
+   private notification. Other staff on the test roster cannot submit or
+   see the test. The test has no other reviewers, so peer scores
    remain blank. The standalone preview shows fictional peers for comparison.
 4. Only use **Buka evaluasi untuk tim** after testing and notifying staff of
    the review's purpose and confidentiality. It invites active accounts with

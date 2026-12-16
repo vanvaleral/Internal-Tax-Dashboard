@@ -47,21 +47,30 @@ test("participant sends a private test answer and sees approved feedback only af
         const body = JSON.parse(String(init.body));
         assert.equal(body.action,"submit");
         assert.equal(body.id,cycleId);
-        assert.deepEqual(body.response.rows,[{staffId:"a",scores:[10],notes:["","",""]}]);
+        assert.deepEqual(body.response.rows,[
+          {staffId:"a",scores:[10],notes:["","",""]},
+          {staffId:"b",scores:[7],notes:["","",""]}
+        ]);
+        assert.deepEqual(body.response.nominations,[["b"]]);
         submitted = true;
         return Response.json({id:cycleId});
       }
       return Response.json({cycle:{id:cycleId,title:"Private test",sample:true,state:published ? "published" : "open"},user:"auth-a",self:"a",
-        template:{categories:[],criteria:[{title:"Akurasi",question:"Akurasi hasil kerja",anchors:[]}],scale:Array(10).fill("Nilai"),prompts:["1","2","3","4","5"]},
-        roster:[{id:"a",name:"A"}],submitted,
+        template:{categories:[{title:"Akurasi",prompt:"Pilih rekan"}],criteria:[{title:"Akurasi",question:"Akurasi hasil kerja",anchors:[]}],scale:Array(10).fill("Nilai"),prompts:["1","2","3","4","5"]},
+        roster:[{id:"a",name:"A"},{id:"b",name:"B"}],submitted,
         ...(published ? {result:{name:"A",scores:[{self:10,peer:null}],feedback:{advice:"Private next step"}},recognition:[]} : {})
       });
     };
     const wait = () => new Promise(resolve => setTimeout(resolve,0));
     const script = read("team-review-cycle.js");
     w.eval(script); await wait();
-    const select = doc.querySelector("select")!;
-    select.value = "10"; select.dispatchEvent(new w.Event("change"));
+    const candidates = doc.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    assert.equal(candidates.length,1);
+    candidates[0].click();
+    doc.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    for (const [i,select] of [...doc.querySelectorAll("select")].entries()) {
+      select.value = i === 0 ? "10" : "7"; select.dispatchEvent(new w.Event("change"));
+    }
     doc.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     doc.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await wait();

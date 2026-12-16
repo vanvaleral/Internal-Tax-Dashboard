@@ -12,6 +12,7 @@ create table public.announcement_recipients (
   announcement_id uuid references public.announcements(id), staff_profile_id uuid references public.staff_profiles(id),
   primary key(announcement_id,staff_profile_id));
 \ir ../supabase/migrations/20261216070000_team_review_cycles.sql
+\ir ../supabase/migrations/20261216100000_team_review_private_test_roster.sql
 insert into public.team_review_templates values (1,'{"scoreDirection":"higher-is-better"}');
 
 do $$
@@ -33,11 +34,18 @@ begin
     raise exception 'Direct staff access must be denied';
   end if;
   sample_id := public.change_team_review(supervisor,'create',null,opt);
-  if (select count(*) from public.team_review_members where cycle_id=sample_id) <> 1 or
+  if (select count(*) from public.team_review_members where cycle_id=sample_id) <> 2 or
+     not exists (select 1 from public.team_review_members where cycle_id=sample_id and staff_id=colleague) or
+     exists (select 1 from public.team_review_members where cycle_id=sample_id and staff_id=other_manager) or
      (select count(*) from public.announcement_recipients r join public.announcements a on r.announcement_id=a.id
        where a.source_id=sample_id::text and r.staff_profile_id=supervisor) <> 1 then
     raise exception 'Test invitation must only reach owner';
   end if;
+  begin
+    perform public.change_team_review(colleague,'submit',sample_id,'{}');
+    raise exception 'A colleague on the test roster must not be able to submit';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform public.change_team_review(other_manager,'submit',sample_id,'{}');
     raise exception 'Other manager should not enter test';
@@ -59,7 +67,9 @@ begin
   perform public.change_team_review(supervisor,'publish',sample_id,'{}');
   if (select c.state from public.team_review_cycles c where c.id=sample_id and c.sample) <> 'published' or
      (select count(*) from public.announcement_recipients r join public.announcements a on r.announcement_id=a.id
-       where a.source_id=sample_id::text) <> 2 then
+       where a.source_id=sample_id::text) <> 2 or
+     exists (select 1 from public.announcement_recipients r join public.announcements a on r.announcement_id=a.id
+       where a.source_id=sample_id::text and r.staff_profile_id<>supervisor) then
     raise exception 'Expected private invitation and release';
   end if;
   live := public.change_team_review(supervisor,'create',null,opt || '{"sample":false}');
