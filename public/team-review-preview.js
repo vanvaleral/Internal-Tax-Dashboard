@@ -1,0 +1,513 @@
+(() => {
+  const defaults = {
+    "title": "Evaluasi Rekan Kerja",
+    "categories": [
+      {
+        "title": "Akurasi",
+        "prompt": "Siapa yang pernah menemukan selisih penting dan memastikan angka yang keliru diperbaiki sebelum laporan atau SPT dikirim?",
+        "example": "Menemukan selisih antara rekonsiliasi dan dokumen sumber, lalu mencatat koreksinya sebelum diperiksa atasan."
+      },
+      {
+        "title": "Dukungan lintas tim",
+        "prompt": "Siapa yang memudahkan pekerjaan tim lain dengan menyerahkan berkas lengkap dan menjelaskan apa yang masih perlu ditindaklanjuti?",
+        "example": "Menyerahkan rekonsiliasi beserta dokumen sumber dan daftar hal yang masih perlu dikonfirmasi."
+      },
+      {
+        "title": "Pemecahan masalah",
+        "prompt": "Saat ada beberapa pilihan perlakuan pajak, siapa yang membantu tim membandingkan risiko dan menentukan langkah berikutnya?",
+        "example": "Membandingkan dua perlakuan, menuliskan alasan dan risiko, lalu meminta arahan atasan."
+      },
+      {
+        "title": "Membimbing rekan",
+        "prompt": "Siapa yang pernah membimbing rekan hingga mampu menyelesaikan pekerjaan serupa secara mandiri?",
+        "example": "Menjelaskan cara menelusuri selisih sehingga rekan dapat mengulang pemeriksaan sendiri."
+      },
+      {
+        "title": "Kreativitas yang berdampak",
+        "prompt": "Siapa yang mencoba cara kerja baru dan berhasil menghemat waktu, mengurangi kesalahan, atau memudahkan pekerjaan tim?",
+        "example": "Mengelompokkan permintaan dokumen berdasarkan sumbernya agar klien tidak diminta mengirim berkas yang sama dua kali."
+      }
+    ],
+    "criteria": [
+      {
+        "title": "Akurasi hasil kerja",
+        "question": "Seberapa sering angka dalam laporan atau SPT yang disusun sesuai dengan dokumen pendukung?",
+        "anchors": [
+          "Menemukan selisih yang sulit terlihat, menelusuri penyebabnya, dan mencatat koreksinya.",
+          "Angka sesuai dengan dokumen pendukung dan dasar perhitungannya jelas.",
+          "Angka sering tidak sesuai dengan bukti sehingga rekan harus menghitung ulang."
+        ],
+        "short": true,
+        "guide": ""
+      },
+      {
+        "title": "Ketelitian",
+        "question": "Sebelum menyerahkan berkas, seberapa teliti ia memeriksa masa pajak, versi dokumen, dan kelengkapan lampiran?",
+        "anchors": [
+          "Menangkap kesalahan di luar pengecekan rutin dan mencegahnya terulang.",
+          "Memeriksa bagian penting dan menandai kekurangan.",
+          "Sering melewatkan lampiran atau memakai versi keliru."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Menangani tugas baru",
+        "question": "Saat belum ada contoh pekerjaan, bagaimana ia menentukan langkah pertama?",
+        "anchors": [
+          "Mengusulkan langkah kerja dan mengujinya pada sebagian kecil data sebelum melanjutkan.",
+          "Memastikan hasil yang diminta dan menyepakati langkah awal dengan atasan.",
+          "Sering melanjutkan tanpa memahami tujuan walau dapat meminta arahan."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Efisiensi dan revisi",
+        "question": "Setelah menerima koreksi, apakah ia menerapkannya pada pekerjaan serupa agar kesalahan yang sama tidak terulang?",
+        "anchors": [
+          "Memperbaiki akar masalah di seluruh berkas terkait.",
+          "Menerapkan koreksi pada pekerjaan berikutnya.",
+          "Koreksi yang sama terus berulang meski sudah dijelaskan."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Tanggung jawab terhadap tenggat",
+        "question": "Jika data klien terlambat, seberapa cepat ia memberi tahu tim dan menyepakati langkah berikutnya?",
+        "anchors": [
+          "Mengantisipasi hambatan, menyepakati rencana alternatif, dan menuntaskan tindak lanjut tanpa mengorbankan kualitas.",
+          "Memenuhi tenggat yang disepakati atau memberi kabar lebih awal dengan langkah berikutnya.",
+          "Sering baru memberi tahu tim setelah tenggat terlewat, padahal hambatan sudah diketahui sebelumnya."
+        ],
+        "short": true,
+        "guide": ""
+      },
+      {
+        "title": "Komunikasi dengan tim",
+        "question": "Saat meminta arahan, seberapa jelas ia menjelaskan masalah, informasi yang masih kurang, dan keputusan yang dibutuhkan?",
+        "anchors": [
+          "Merangkum opsi dan konsekuensi dengan jelas sehingga tim dapat mengambil keputusan tepat waktu.",
+          "Menjelaskan fakta yang sudah diketahui dan meminta arahan kepada orang yang tepat.",
+          "Informasi atau keputusan penting berulang kali tidak jelas sehingga tim atau klien harus meminta klarifikasi lagi."
+        ],
+        "short": true,
+        "guide": ""
+      },
+      {
+        "title": "Komunikasi dengan klien",
+        "question": "Saat meminta dokumen kepada klien, apakah ia menjelaskan dokumen yang diperlukan, tujuannya, dan batas waktu pengiriman?",
+        "anchors": [
+          "Menyederhanakan persoalan rumit dan memastikan klien memahami pilihannya.",
+          "Menjelaskan permintaan dan tenggat dengan jelas.",
+          "Klien berulang kali salah menyiapkan data akibat instruksi yang tidak jelas."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Daya tanggap",
+        "question": "Saat jawaban belum tersedia, bagaimana ia merespons rekan atau klien?",
+        "anchors": [
+          "Mengantisipasi kebutuhan mendesak dan mengatur pengganti bila perlu.",
+          "Mengonfirmasi penerimaan dan memberi kabar sesuai janji.",
+          "Permintaan penting sering terabaikan selama jam kerja."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Kolaborasi dan serah terima",
+        "question": "Saat pekerjaan beralih ke rekan lain, apakah penerima bisa langsung melanjutkannya berdasarkan berkas dan catatan yang diserahkan?",
+        "anchors": [
+          "Menyiapkan berkas yang dibutuhkan tim berikutnya dan memastikan setiap tindak lanjut memiliki penanggung jawab.",
+          "Menyerahkan versi final, sumber, status, dan tindak lanjut kepada PIC yang tepat.",
+          "Serah terima berulang kali tidak lengkap atau tidak jelas sehingga pekerjaan harus diulang."
+        ],
+        "short": true,
+        "guide": ""
+      },
+      {
+        "title": "Dampak perubahan data",
+        "question": "Jika ada perubahan angka, apakah ia memeriksa laporan lain yang terdampak dan memberi tahu PIC terkait?",
+        "anchors": [
+          "Menelusuri seluruh hasil terkait dan memastikan koreksi konsisten.",
+          "Memberi tahu PIC terkait tentang perubahan.",
+          "Perubahan sering tidak diteruskan hingga tim memakai angka lama."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Belajar dan berkembang",
+        "question": "Apa yang berubah setelah ia memperoleh masukan?",
+        "anchors": [
+          "Menguji pemahaman pada kasus berbeda dan berbagi pelajaran yang sudah diverifikasi.",
+          "Menerapkan masukan pada pekerjaan berikutnya.",
+          "Terus mengabaikan arahan yang sudah dipahami dan dapat diterapkan."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Keandalan dan konsistensi",
+        "question": "Saat beberapa pekerjaan berjalan bersamaan, seberapa konsisten ia memenuhi komitmen?",
+        "anchors": [
+          "Mengatur ulang prioritas bersama tim sebelum komitmen berbenturan.",
+          "Menjaga kualitas dan menepati kesepakatan.",
+          "Sering perlu diingatkan untuk menyelesaikan tugas yang sudah disepakati."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Inisiatif",
+        "question": "Ketika menemukan hambatan, apa yang ia lakukan tanpa menunggu instruksi?",
+        "anchors": [
+          "Mengantisipasi hambatan dan memulai langkah yang aman dalam kewenangannya.",
+          "Menindaklanjuti hambatan atau meminta keputusan.",
+          "Sering membiarkan hambatan yang diketahui tanpa memberi kabar."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Membimbing rekan",
+        "question": "Setelah dibantu, apakah rekan dapat melakukan pekerjaan sejenis secara mandiri?",
+        "anchors": [
+          "Menjelaskan alasan dan mengecek pemahaman melalui praktik berikutnya.",
+          "Memberikan arahan yang dapat diikuti.",
+          "Sering mengambil alih tanpa penjelasan saat diminta membimbing."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Memberikan solusi",
+        "question": "Saat melaporkan masalah, seberapa jelas ia menjelaskan pilihan penyelesaian beserta risikonya?",
+        "anchors": [
+          "Membandingkan opsi, risiko, dan dasar rekomendasi.",
+          "Menyampaikan fakta dan mengusulkan langkah sesuai peran.",
+          "Sering meneruskan masalah tanpa informasi yang sudah tersedia."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Produktivitas secara keseluruhan",
+        "question": "Dengan mempertimbangkan tingkat kesulitan dan ketersediaan data, sejauh mana ia menyelesaikan pekerjaan sesuai target yang disepakati?",
+        "anchors": [
+          "Konsisten melampaui target tanpa mengurangi mutu.",
+          "Memenuhi target sesuai ruang lingkup yang disepakati.",
+          "Sering gagal memenuhi target karena faktor dalam kendalinya."
+        ],
+        "short": false,
+        "guide": ""
+      },
+      {
+        "title": "Kehati-hatian profesional",
+        "question": "Saat menangani data klien, apakah ia memastikan dokumen hanya dibagikan kepada pihak yang berwenang?",
+        "anchors": [
+          "Menemukan dan memperbaiki celah akses sebelum dokumen diterima pihak yang tidak berwenang.",
+          "Memeriksa penerima dan izin akses sebelum mengirim dokumen.",
+          "Berulang kali membagikan dokumen tanpa memeriksa penerima meski sudah diingatkan."
+        ],
+        "short": true,
+        "guide": ""
+      },
+      {
+        "title": "Kreativitas dan perbaikan cara kerja",
+        "question": "Ketika cara lama kurang efektif, bagaimana ia mencoba cara baru dan memastikan hasilnya tetap akurat?",
+        "anchors": [
+          "Membandingkan hasil sebelum dan sesudah, menjaga akurasi, lalu membagikan cara yang bisa diulang. Contoh: daftar pengecualian mengurangi pengecekan ulang tanpa melewatkan selisih.",
+          "Sering menguji penyesuaian yang bermanfaat dan memeriksa hasilnya, tetapi belum memastikan cara tersebut dapat diulang oleh tim.",
+          "Menyesuaikan metode dengan kebutuhan pekerjaan, mencoba pada sampel, dan memeriksa hasilnya.",
+          "Kadang tetap memakai cara yang kurang efektif meski ada kesempatan mencoba alternatif. Setelah diarahkan, mulai menguji perubahan.",
+          "Meski ada kesempatan dan dukungan, berulang kali memakai cara yang terbukti gagal tanpa mencoba alternatif atau meminta bantuan."
+        ],
+        "short": true,
+        "guide": "Perbaikan kecil juga berarti. Misalnya, waktu rekonsiliasi turun dari 40 menjadi 15 menit pada sampel yang sama dan semua selisih tetap terdeteksi."
+      }
+    ],
+    "scale": [
+      "Secara konsisten melampaui standar kerja",
+      "Sering melampaui standar kerja",
+      "Memenuhi standar kerja",
+      "Kadang belum memenuhi standar kerja",
+      "Jauh di bawah standar kerja"
+    ],
+    "prompts": [
+      "Cara baru apa yang dicoba? Apa yang berubah setelahnya?",
+      "Apa yang perlu dipertahankan?",
+      "Apa yang bisa ditingkatkan?",
+      "Menurut Anda, apakah pembagian pekerjaan sudah adil jika dilihat dari jumlah dan tingkat kesulitan tugas?",
+      "Apa satu hal yang sebaiknya tim ubah tahun depan? Bagaimana kita tahu perubahan itu berhasil?"
+    ]
+  };
+  if (window.editTeamReview) window.editTeamReview(defaults, preview);
+  else preview(defaults);
+
+  function preview(template) {
+  document.querySelector(".review h1").textContent = template.title;
+  const escape = value => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  const { criteria:full, categories, prompts, scale } = JSON.parse(JSON.stringify(template, (_, value) =>
+    typeof value === "string" ? escape(value) : value));
+  const short = full.filter(t => t.short);
+  let topics = full;
+  const people = [
+    { name:"Ari", team:"Accounting" }, { name:"Bela", team:"Tax" },
+    { name:"Citra", team:"Accounting" }, { name:"Dian", team:"Tax" }
+  ];
+  const sampleTotals = [[3,2,2,1],[1,3,3,0],[2,1,1,3],[1,0,3,2],[1,2,3,1]];
+  const subjects = [...people, { name:"Diri sendiri", team:"Evaluasi diri" }];
+  const team = { workload:"", suggestion:"" };
+
+  const unobserved = "Belum bisa menilai";
+  const host = document.getElementById("review-flow");
+  const ratings = full.map(() => subjects.map(() => ""));
+  const notes = subjects.map(() => ({ creative:"", strength:"", improvement:"" }));
+  const nominations = categories.map(() => ({ picks:[], skipped:false, example:"" }));
+  let category = 0;
+  let step = 0;
+
+  function screen(markup, moveFocus = true) {
+    host.innerHTML = markup;
+    if (moveFocus) host.querySelector("h2")?.focus();
+  }
+
+  function start(moveFocus = true) {
+    screen(`<p class="eyebrow">PENGATURAN EVALUASI</p><h2 tabindex="-1">Evaluasi akhir tahun</h2>
+      <p>Pilih cakupan penilaian untuk seluruh tim. Kedua pilihan mencakup nominasi rekan, penilaian diri, dan masukan untuk tim.</p>
+      <fieldset><legend>Jenis evaluasi</legend>
+        <label class="nominee"><input type="radio" name="scope" data-full checked><span><strong>Lengkap · ${full.length} kriteria</strong><br><small>Semua kriteria penilaian.</small></span></label>
+        <label class="nominee"><input type="radio" name="scope" data-short><span><strong>Ringkas · ${short.length} kriteria</strong><br><small>${short.map(row => row.title).join(', ')}.</small></span></label>
+      </fieldset>
+      <button type="button" class="primary" data-action="launch">Buka formulir</button>`, moveFocus);
+  }
+
+  function notification() {
+    screen(`<p class="eyebrow">PETUNJUK PENGISIAN</p><h2 tabindex="-1">Sebelum mulai</h2>
+      <p>Ingat kembali pengalaman Anda bekerja bersama tim sepanjang tahun ini. Pilih rekan yang layak diapresiasi, lalu nilai rekan dan diri sendiri berdasarkan ${topics.length} kriteria.</p>
+      <p>Gunakan kejadian yang Anda saksikan langsung. Jika belum pernah bekerja bersama atau tidak ada kesempatan untuk mengamati, pilih “${unobserved}”. Pilihan ini tidak memengaruhi nilai.</p>
+      <p class="hint">Jawaban hanya tersedia selama halaman ini terbuka. Jangan cantumkan nama atau data klien.</p>
+      <button type="button" class="primary" data-action="open">Mulai evaluasi</button>`);
+  }
+
+  function nomination() {
+    const { title, prompt } = categories[category];
+    const state = nominations[category];
+    screen(`<p class="eyebrow">BAGIAN 1 / NOMINASI ${category + 1} DARI ${categories.length}</p>
+      <h2 tabindex="-1">${title}</h2><p>${prompt}</p>
+      <p class="hint">Pilih paling banyak tiga rekan. Urutan tidak berpengaruh. Anda juga boleh melewati kategori ini.</p>
+      <form data-nomination>
+        <fieldset><legend>Rekan yang menonjol</legend>
+          ${people.map((person, i) => `<label class="nominee"><input type="checkbox" data-nominee value="${i}" ${state.picks.includes(i) ? "checked" : ""} ${state.skipped ? "disabled" : ""}><span><strong>${person.name}</strong> <small>${person.team}</small></span></label>`).join("")}
+          <label class="nominee"><input type="checkbox" data-skip-nomination ${state.skipped ? "checked" : ""}><span>${unobserved}</span></label>
+        </fieldset>
+        <p class="error" data-error role="alert"></p>
+        <label class="note">Contoh kontribusi (opsional)<span class="hint">Tulis nama rekan yang dinominasikan, situasi, tindakan, dan dampaknya. Jangan sertakan identitas klien.</span><textarea data-nomination-example maxlength="300" ${state.skipped ? "disabled" : ""}></textarea></label>
+        <div class="actions"><button type="button" data-action="back-nomination">Kembali</button><button type="submit" class="primary">${category === categories.length - 1 ? "Lanjut ke masukan pribadi" : "Kategori berikutnya"}</button></div>
+      </form>`);
+    host.querySelector("[data-nomination-example]").value = state.example;
+  }
+
+  function question() {
+    const topic = topics[step];
+    screen(`<p class="eyebrow">BAGIAN 2 / PENILAIAN ${step + 1} DARI ${topics.length}</p><h2 tabindex="-1">${topic.title}</h2>
+      <progress max="${topics.length}" value="${step}" aria-label="Kriteria sebelumnya"></progress><p>${topic.question}</p>
+      <p class="hint"><strong>1 = ${scale[0]} · 3 = ${scale[2]} · 5 = ${scale[4]}</strong><br>Gunakan standar kerja sesuai tanggung jawab masing-masing. Pilih “${unobserved}” jika Anda belum melihat langsung pekerjaannya.</p>
+      <details ${topic.anchors.length === 5 ? "open" : ""}><summary>${topic.anchors.length === 5 ? "Panduan penilaian · nilai 1 sampai 5" : "Contoh nilai 1, 3, dan 5 untuk kriteria ini"}</summary>
+        <dl class="review-anchors">${(topic.anchors.length === 5 ? [1,2,3,4,5] : [1,3,5]).map((score, i) => `<dt>${score} · ${scale[score - 1]}</dt><dd>${topic.anchors[i]}</dd>`).join("")}</dl>
+        <p>${topic.guide || "Gunakan nilai yang paling sesuai dengan pekerjaan yang Anda amati."}</p>
+      </details>
+      <form data-topic>
+        ${subjects.map((person, i) => `<fieldset>
+          <legend>${person.name} <span>${person.team}</span></legend>
+          <div class="choices">${[...scale, unobserved].map((label, j) => {
+            const value = j === 5 ? "unobserved" : String(j + 1);
+            return `<label class="choice"><input type="radio" name="person-${i}" value="${value}" aria-label="${j === 5 ? label : `${j + 1}: ${label}`}" ${ratings[step][i] === value ? "checked" : ""}><span>${j === 5 ? label : j + 1}</span></label>`;
+          }).join("")}</div>
+        </fieldset>`).join("")}
+        <p class="error" data-error role="alert"></p>
+        <div class="actions"><button type="button" data-action="back">Kembali</button><button type="submit" class="primary">Lanjut</button></div>
+      </form>`);
+  }
+
+  function comments() {
+    screen(`<p class="eyebrow">BAGIAN 3 / CATATAN OPSIONAL</p><h2 tabindex="-1">Kekuatan dan saran pengembangan</h2><p>Jika Anda memberi nilai 1 atau 5, ceritakan satu kejadian yang mendasari penilaian Anda. Cukup jelaskan tindakan dan dampaknya tanpa menyebut identitas klien.</p>
+      ${subjects.map((person, i) => `<fieldset><legend>${person.name}</legend>
+        <label class="note">${prompts[0]} <textarea data-note="creative" data-person="${i}" maxlength="400"></textarea></label>
+        <label class="note">${prompts[1]} <textarea data-note="strength" data-person="${i}" maxlength="500"></textarea></label>
+        <label class="note">${prompts[2]} <textarea data-note="improvement" data-person="${i}" maxlength="500"></textarea></label></fieldset>`).join("")}
+      <fieldset><legend>Evaluasi tim</legend>
+        <p>${prompts[3]}</p>
+        ${["Ya","Sebagian","Tidak",unobserved].map(value => `<label class="nominee"><input type="radio" name="workload" value="${value}" ${team.workload === value ? "checked" : ""}>${value}</label>`).join("")}
+        <label class="note">${prompts[4]}<textarea data-team maxlength="500"></textarea></label>
+      </fieldset>
+            <div class="actions"><button type="button" data-action="back">Kembali</button><button type="button" class="primary" data-action="check">Periksa jawaban</button></div>`);
+    host.querySelector("[data-team]").value = team.suggestion;
+    for (const field of host.querySelectorAll("textarea[data-note]")) field.value = notes[Number(field.dataset.person)][field.dataset.note];
+  }
+
+  function check() {
+    screen(`<p class="eyebrow">PERIKSA JAWABAN</p><h2 tabindex="-1">Ringkasan jawaban</h2>
+      <p>Nominasi diberikan pada ${nominations.filter(row => row.picks.length).length} dari ${categories.length} kategori. Jawaban “${unobserved}” tidak diberi nilai.</p>
+      <ul class="summary-list">${subjects.map((person, i) => `<li><strong>${person.name}</strong><span>${ratings.slice(0, topics.length).filter(row => row[i] !== "unobserved").length}/${topics.length} teramati</span></li>`).join("")}</ul>
+      <div class="actions"><button type="button" data-action="back-notes">Kembali ke catatan</button><button type="button" class="primary" data-action="finish">Selesaikan evaluasi</button></div>`);
+  }
+
+  // Peer samples describe the reviewer, not the scores they gave their colleagues.
+  const peerSamples = [[2,2,3],[3,3,3],[2,3,2],[2,2,2],[2,3,3],[3,2,3],
+    [3,null,null],[2,2,3],[2,2,2],[3,3,2],[2,1,2],[2,3,2],[3,2,3],[2,null,null],
+    [2,3,2],[3,3,2],[2,2,3],[2,3,3]];
+
+  function ownSummary() {
+    const rows = topics.map((topic, i) => {
+      const self = ratings[i].at(-1);
+      const peers = (peerSamples[full.indexOf(topic)] || []).filter(Number.isFinite);
+      const mean = peers.length >= 3 ? peers.reduce((sum, score) => sum + score, 0) / peers.length : null;
+      const gap = mean !== null && self !== "unobserved" ? Number(self) - mean : null;
+      const format = value => value.toFixed(1).replace(".", ",");
+      return `<tr><th scope="row">${topic.title}</th><td>${self === "unobserved" ? "–" : self}</td>
+        <td>${mean === null ? "–" : format(mean)}</td><td>${gap === null ? "–" : (gap > 0 ? "+" : "") + format(gap)}</td></tr>`;
+    });
+    screen(`<p class="eyebrow">HASIL PRIBADI</p><h2 tabindex="-1">Ringkasan pribadi saya</h2>
+      <p>Kolom Diri berisi penilaian Anda. Kolom Rekan menggunakan angka ilustratif. Tanda – berarti belum ada cukup penilaian.</p>
+      <p class="hint">1 paling baik · 3 sesuai harapan. Selisih = diri dikurangi rekan. Angka positif berarti rekan menilai Anda lebih baik daripada penilaian Anda sendiri.</p>
+      <table class="comparison"><thead><tr><th scope="col">Kriteria</th><th scope="col">Diri</th><th scope="col">Rekan</th><th scope="col">Selisih</th></tr></thead>
+        <tbody>${rows.join("")}</tbody></table>
+      <h3>${prompts[0]}</h3><p data-own-example></p>
+      <button type="button" data-action="recognition">Kembali ke apresiasi tim</button>`);
+    host.querySelector("[data-own-example]").textContent = notes.at(-1).creative.trim() || "Belum ada catatan.";
+  }
+
+  function supervisorReview() {
+    screen(`<p class="eyebrow">MANAJEMEN / ILUSTRASI HASIL</p><h2 tabindex="-1">Telaah hasil sebelum publikasi</h2>
+      <p>Bandingkan masukan rekan dengan standar kerja dan bukti pekerjaan. Jangan ubah nominasi, jumlah penilai, atau nilai rekan menjadi rumus bonus.</p>
+      <details class="review-evidence"><summary>Ari · Accounting</summary>
+        <dl class="review-anchors">
+          <dt>Ekspektasi peran</dt><dd>Rekonsiliasi dapat ditelusuri ke dokumen sumber dan diserahkan sesuai tenggat yang disepakati.</dd>
+          <dt>Masukan rekan: 3 observasi yang dapat dinilai</dt><dd>Ketelitian dan serah terima disebut sebagai kekuatan. </dd>
+          <dt>Bukti yang diperiksa Supervisor</dt><dd>Dua rekonsiliasi sampel memiliki referensi sumber dan catatan koreksi. Satu penyerahan tertunda saat data belum lengkap; risiko disampaikan sebelum tenggat.</dd>
+          <dt>Kreativitas · contoh perbandingan</dt><dd>Diri sendiri: 2 · Rekan: 3 (3 observasi). Daftar pengecualian memangkas pengecekan dari 40 ke 25 menit pada sampel yang sama tanpa mengurangi selisih yang ditemukan. Uji lagi pada periode lain sebelum diterapkan ke seluruh tim.</dd>
+          <dt>Contoh tindak lanjut</dt><dd>Pertahankan pemeriksaan silang. Sepakati batas waktu untuk eskalasi data yang belum diterima.</dd>
+        </dl>
+      </details>
+      <details class="review-evidence"><summary>Bela · Tax</summary>
+        <dl class="review-anchors">
+          <dt>Ekspektasi peran</dt><dd>Perlakuan pajak yang meragukan dicatat dan dibawa ke reviewer sebelum pengiriman.</dd>
+          <dt>Masukan rekan: bukti belum cukup</dt><dd>Hanya 1 observasi yang dapat dinilai. Masukan belum cukup untuk dirangkum. Ini bukan berarti kinerjanya buruk.</dd>
+          <dt>Bukti yang perlu diperiksa Supervisor</dt><dd>Periksa catatan review, dasar penentuan perlakuan, dan waktu eskalasi pada sampel pekerjaan. Bahas konteks dengan staf sebelum menyimpulkan.</dd>
+        </dl>
+      </details>
+      <form data-release-review>
+        <fieldset><legend>Yang akan dipublikasikan</legend>
+          <p class="hint">Hanya penerima apresiasi per kategori dan contoh kontribusi yang disetujui. Ringkasan pribadi, nama penilai, dan komentar mentah tidak masuk notifikasi tim.</p>
+          <label class="nominee"><input type="checkbox" required data-release-confirm><span>Saya telah memeriksa cakupan masukan dan meninjau isi yang akan dipublikasikan.</span></label>
+        </fieldset>
+        <button type="submit" class="primary">Lanjut ke hasil</button>
+      </form>`);
+  }
+
+  function resultsNotification() {
+    screen('<p class="eyebrow">APRESIASI TIM</p><h2 tabindex="-1">Hasil evaluasi</h2><button type="button" class="notification" data-action="recognition">Apresiasi akhir tahun siap dilihat<br><span class="hint">Buka penghargaan per kategori.</span></button>');
+  }
+
+  function recognition() {
+    const ranked = categories.map((entry, i) => {
+      const scores = (sampleTotals[i] || people.map(() => 0)).map((votes, person) => ({ person, votes:votes + Number(nominations[i].picks.includes(person)) }))
+        .filter(row => row.votes >= 2).sort((a, b) => b.votes - a.votes);
+      // Do not break a tie at the cutoff by roster order.
+      const cutoff = scores.length > 3 && scores[2].votes === scores[3].votes ? scores[3].votes : -1;
+      const honorees = scores.filter(row => row.votes > cutoff).slice(0, 3).sort((a, b) => a.person - b.person);
+      return `<article class="recognition-card"><h3>${entry.title}</h3>
+        <p><strong>${honorees.map(row => people[row.person].name).join(" · ") || "Belum ada penerima apresiasi"}</strong></p>
+        <p class="hint">Contoh kontribusi: ${entry.example}</p>
+        ${cutoff > 0 ? '<p class="hint">Hasil seri di batas tiga besar tidak diputuskan otomatis.</p>' : ""}</article>`;
+    });
+    screen(`<p class="eyebrow">04 / APRESIASI TIM</p><h2 tabindex="-1">Rekan yang menonjol</h2>
+      <p>Hasil ini menggabungkan nominasi Anda dengan suara ilustratif. Nama ditampilkan menurut abjad, bukan peringkat.</p>
+      <div class="recognition-grid">${ranked.join("")}</div>
+      <p class="hint">Nilai pribadi, identitas penilai, dan komentar mentah tidak muncul di sini.</p>
+      <button type="button" data-action="own-summary">Lihat ringkasan pribadi</button>`);
+  }
+
+  host.addEventListener("input", event => {
+    const input = event.target;
+    if (input.name === "workload") team.workload = input.value;
+    if (input.matches("[data-team]")) team.suggestion = input.value;
+    if (input.name.startsWith("person-")) ratings[step][Number(input.name.slice(7))] = input.value;
+    if (input.matches("textarea[data-note]")) notes[Number(input.dataset.person)][input.dataset.note] = input.value;
+    if (input.matches("[data-nomination-example]")) nominations[category].example = input.value;
+  });
+  host.addEventListener("change", event => {
+    const input = event.target;
+    const form = input.closest("[data-nomination]");
+    if (!form) return;
+    const state = nominations[category];
+    const message = form.querySelector("[data-error]");
+    message.textContent = "";
+    if (input.matches("[data-nominee]")) {
+      const selected = [...form.querySelectorAll("[data-nominee]:checked")];
+      if (selected.length > 3) {
+        input.checked = false;
+        message.textContent = "Pilih paling banyak tiga rekan.";
+        return;
+      }
+      state.picks = selected.map(choice => Number(choice.value));
+    }
+    if (input.matches("[data-skip-nomination]")) {
+      state.skipped = input.checked;
+      if (input.checked) state.picks = [];
+      for (const choice of form.querySelectorAll("[data-nominee]")) {
+        choice.checked = state.picks.includes(Number(choice.value));
+        choice.disabled = state.skipped;
+      }
+      form.querySelector("[data-nomination-example]").disabled = state.skipped;
+    }
+  });
+  host.addEventListener("submit", event => {
+    if (event.target.matches("[data-release-review]")) {
+      event.preventDefault();
+      if (event.target.querySelector("[data-release-confirm]").checked) resultsNotification();
+      return;
+    }
+    if (event.target.matches("[data-nomination]")) {
+      event.preventDefault();
+      if (category + 1 < categories.length) { category++; nomination(); }
+      else question();
+      return;
+    }
+    if (!event.target.matches("[data-topic]")) return;
+    event.preventDefault();
+    const firstMissing = ratings[step].indexOf("");
+    if (firstMissing !== -1) {
+      host.querySelector("[data-error]").textContent = `Pilih nilai atau “${unobserved}” untuk ${subjects[firstMissing].name}.`;
+      host.querySelector(`input[name="person-${firstMissing}"]`).focus();
+      return;
+    }
+    step++;
+    if (step === topics.length) comments();
+    else question();
+  });
+  host.addEventListener("click", event => {
+    switch (event.target.closest("[data-action]")?.dataset.action) {
+      case "launch":
+        topics = host.querySelector("[data-full]").checked ? full : short;
+        notification(); break;
+      case "open": nomination(); break;
+      case "back-nomination": if (category > 0) { category--; nomination(); } else notification(); break;
+      case "back": if (step > 0) { step--; question(); } else nomination(); break;
+      case "check": check(); break;
+      case "back-notes": comments(); break;
+      case "finish": screen('<p class="eyebrow">JAWABAN LENGKAP</p><h2 tabindex="-1">Terima kasih</h2><p>Anda telah menyelesaikan seluruh bagian evaluasi.</p><button type="button" class="primary" data-action="close-review">Lihat tampilan manajemen</button>'); break;
+      case "close-review": supervisorReview(); break;
+      case "recognition": recognition(); break;
+      case "own-summary": ownSummary(); break;
+    }
+  });
+
+  start(false);
+  }
+})();

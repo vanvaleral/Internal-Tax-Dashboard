@@ -758,6 +758,11 @@
       overflow-wrap: anywhere;
     }
 
+    .team-review-frame {
+      display:block; width:100%; max-width:var(--workspace-width); margin:12px auto 0;
+      border:0; height:max(400px,calc(100dvh - 215px)); border-radius:18px;
+    }
+    .team-review-frame[hidden] { display:none; }
     .workspace-frame {
       width: 100%;
       margin: 0 auto;
@@ -4934,6 +4939,7 @@
           workload: ["Management / PIC Access", "Management Workspace", "Leadership-only directory controls for PIC roles, teams, and access status."],
           features: ["Management / PIC Features", "Management Workspace", "Configure Associate and Leader menu access, maintenance restrictions, and development notices."],
           activity: ["Management / User Activity", "Management Workspace", "Review dashboard visits and recorded work."],
+          review: ["Management / Team Review", "Team Review", "Edit and preview the team questionnaire."],
           structure: ["Management / Structure", "Management Workspace", "Plan reporting lines without changing live roles or PIC assignments."],
           recognition: ["Management / Recognition", "Management Workspace", "Transparent points, monthly recognition, and supervisor-ready incentive estimates."],
           report: ["Management / Monthly Report", "Management Workspace", "Printable monthly partner briefing and period-end activity review."],
@@ -6955,8 +6961,39 @@
       }
     }
 
+    function syncTeamReview(view) {
+      let frame = view.querySelector(".team-review-frame");
+      if (!hasLeadershipAccess()) {
+        frame?.remove();
+        if (state.managementTab === "review") state.managementTab = "overview";
+        return;
+      }
+      if (state.managementTab !== "review") {
+        if (frame) frame.hidden = true;
+        return;
+      }
+      if (!frame) {
+        const editor = new URL(IS_OFFLINE_DEMO ? "./team-review-editor.html" : "/team-review-editor.html", location.href);
+        editor.searchParams.set("theme", state.appearance.theme);
+        editor.searchParams.set("accent", state.appearance.accent);
+        frame = document.createElement("iframe");
+        frame.title = "Team Review";
+        frame.className = "team-review-frame";
+        frame.src = editor.href;
+        view.append(frame);
+      }
+      frame.hidden = false;
+    }
+
     function renderDashboard() {
-      const root = document.getElementById("dashboard-view");
+      const view = document.getElementById("dashboard-view");
+      let root = view.querySelector("[data-management-content]");
+      if (!root) {
+        root = document.createElement("div");
+        root.dataset.managementContent = "";
+        view.replaceChildren(root);
+      }
+      syncTeamReview(view);
       const showStructure = state.managementTab === "structure" && window.WorkspaceFeatures.manager();
       const existingStructure = showStructure && root.querySelector("[data-structure-host]");
       if (existingStructure && !structureError) {
@@ -7032,6 +7069,7 @@
                 ${window.WorkspaceFeatures.manager() ? `<button class="${state.managementTab === "workload" ? "solid-btn" : "ghost-btn"}" data-management-tab="workload">PIC Access</button><button class="${state.managementTab === "features" ? "solid-btn" : "ghost-btn"}" data-management-tab="features">PIC Features</button>` : ""}
                 ${window.WorkspaceFeatures.manager() ? `<button class="${showStructure ? "solid-btn" : "ghost-btn"}" data-management-tab="structure">Structure</button>` : ""}
                 ${window.WorkspaceFeatures.manager() ? `<button class="${state.managementTab === "activity" ? "solid-btn" : "ghost-btn"}" data-management-tab="activity">User Activity</button>` : ""}
+                ${hasLeadershipAccess() ? `<button class="${state.managementTab === "review" ? "solid-btn" : "ghost-btn"}" data-management-tab="review">Team Review</button>` : ""}
                 <button class="${state.managementTab === "recognition" ? "solid-btn" : "ghost-btn"}" data-management-tab="recognition">Recognition</button>
                 <button class="${state.managementTab === "announcements" ? "solid-btn" : "ghost-btn"}" data-management-tab="announcements">Notifications</button>
               </div>
@@ -12225,7 +12263,7 @@
         annualTeam: ["accounting", "tax"],
         casesTab: ["himbauan", "pemeriksaan", "register", "psa"],
         clientManagementTab: ["active", "on-demand", "free-of-charge", "inactive", "proposal", "contracts", ...(canManageClientTrash() ? ["deleted"] : [])],
-        managementTab: ["overview", "trends", "portfolio", "workload", "features", "structure", "activity", "recognition", "report", "announcements"]
+        managementTab: ["overview", "trends", "portfolio", "workload", "features", "structure", "activity", "review", "recognition", "report", "announcements"]
       };
       // Repair navigation only, never discard preferences, drafts or confirmed business data.
       for (const [key, values] of Object.entries(choices)) if (!values.includes(state[key])) state[key] = values[0];
@@ -13776,6 +13814,7 @@
         return;
       }
       if (managementTabTrigger) {
+        if (managementTabTrigger.dataset.managementTab === "review" && !hasLeadershipAccess()) return;
         if (["workload", "features", "structure", "activity"].includes(managementTabTrigger.getAttribute("data-management-tab")) && !window.WorkspaceFeatures.manager()) return;
         if (managementTabTrigger.getAttribute("data-management-tab") !== "workload") {
           latestStaffClaimCode = "";

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Team Review | Management</title>
+  <link rel="stylesheet" href="./team-review-preview.css">
+  <link rel="stylesheet" href="./team-review-editor.css">
+  <script defer src="./team-review-editor.js"></script>
+  <script defer src="./team-review-preview.js"></script>
+</head>
+<body>
+  <main class="editor" id="editor">
+    <header class="editor-head">
+      <div><p class="eyebrow">LMATS CONSULTING</p><h1>Management <span>/</span> Team Review</h1></div>
+      <p role="status" id="status">Memuat kuesioner...</p>
+    </header>
+    <fieldset id="controls" hidden>
+      <div class="tools nav">
+        <div id="tabs" role="group" aria-label="Bagian kuesioner"></div>
+        <div class="actions">
+          <button id="preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Pratinjau</button>
+          <button class="primary" id="save"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Simpan versi</button>
+        </div>
+      </div>
+      <div class="tools filters">
+        <label>Judul evaluasi <input id="title" maxlength="1200" required></label>
+        <div id="scores" role="group" aria-label="Kolom panduan nilai"></div>
+        <button id="add">+ Tambah baris</button>
+      </div>
+      <div class="sheet" tabindex="0" role="region" aria-label="Pertanyaan"><table></table></div>
+      <footer class="hint" id="help"></footer>
+    </fieldset>
+  </main>
+  <main class="review" id="viewer" hidden>
+    <button id="return">Kembali ke editor</button>
+    <h1></h1><section id="review-flow" class="panel"></section>
+  </main>
+</body>
+</html>

@@ -44,6 +44,26 @@ async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Re
   return { dom, w, requests, warnings, cache, featureWrites };
 }
 
+test("Team Review loads inline only on demand and survives Management tab switches", async () => {
+  const d = await openDashboard("dashboard-view", "monthly", { managementTab: "overview" });
+  try {
+    const doc = d.w.document;
+    const select = (name: string) => doc.querySelector('[data-management-tab="' + name + '"]').click();
+    assert.equal(doc.querySelector(".team-review-frame"), null);
+    select("review");
+    const editor = doc.querySelector(".team-review-frame");
+    assert.ok(editor);
+    assert.equal(new URL(editor.src).pathname, "/team-review-editor.html");
+    assert.equal(doc.getElementById("workspace-breadcrumb").textContent, "Management / Team Review");
+    select("features");
+    assert.equal(editor.hidden, true);
+    select("review");
+    assert.equal(doc.querySelector(".team-review-frame"), editor);
+    assert.equal(editor.hidden, false);
+    assert.deepEqual(d.warnings, []);
+  } finally { d.dom.window.close(); }
+});
+
 test("PIC Features is a separate saved Management tab and PIC Access remains focused on accounts", async () => {
   const d = await openDashboard("dashboard-view", "monthly", { managementTab: "workload" });
   try {

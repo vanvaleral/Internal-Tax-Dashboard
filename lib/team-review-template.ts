@@ -1,0 +1,14 @@
+type Row = Record<string, unknown>;
+const record = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
+const line = (v: unknown) => typeof v === "string" && !!v.trim() && v.length <= 1200;
+const list = (v: unknown, max: number): v is unknown[] => Array.isArray(v) && v.length > 0 && v.length <= max;
+const exact = (v: unknown, size: number) => list(v, size) && v.length === size && v.every(line);
+
+export function validReviewTemplate(t: unknown): boolean {
+  return record(t) && line(t.title) && exact(t.scale, 5) && exact(t.prompts, 5)
+    && list(t.categories, 30) && t.categories.every(c => record(c) && line(c.title) && line(c.prompt) && line(c.example))
+    && list(t.criteria, 80) && t.criteria.every(c => record(c) && line(c.title) && line(c.question)
+      && typeof c.short === "boolean" && typeof c.guide === "string" && c.guide.length <= 1200
+      && (exact(c.anchors, 3) || exact(c.anchors, 5)))
+    && t.criteria.some(c => record(c) && c.short === true);
+}
