@@ -14,8 +14,11 @@ Keep prior versions; roll back by disabling the editor, not dropping history.
 No review cycle, notification or response is created. Future cycles should pin
 one template version before invitations go out and never follow later edits.
 
-The prototype preserves the existing 1-is-best scale and anchors ratings 1, 3
-and 5 to observable work. A 3 means meeting the expectations of the person's
+New template saves use a 1–10 scale, with 1 strongest and 5 meeting expectations.
+Legacy template snapshots stay unchanged. Opening one in the editor maps the
+three existing anchors to 1, 5 and 10, and retains additional guidance at 3
+and 7 where present. Scores on different scales should not be averaged together.
+A 5 means meeting the expectations of the person's
 role; do not interpret it as a negative result. Items outside the reviewer's
 experience or the colleague's duties can be marked unobserved and are not scored.
 Examples should identify the situation, action and impact without exposing

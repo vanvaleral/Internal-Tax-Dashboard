@@ -63,3 +63,9 @@ textarea { display:block; width:100%; min-height:68px; padding:8px; color:var(--
 .comparison th:first-child { text-align:left; overflow-wrap:anywhere; }
 .comparison thead, .comparison tbody tr:last-child { background:var(--tint); color:var(--green); }
 [data-own-example] { overflow-wrap:anywhere; white-space:pre-wrap; }
+.inbox-card { margin-block:14px; padding:16px; border:1px solid var(--line); border-inline-start:3px solid var(--green); border-radius:12px; background:var(--tint); }
+.inbox-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:.8rem; color:var(--muted); }
+.inbox-heading span:last-child { margin-inline-start:auto; }
+.inbox-dot { width:8px; height:8px; border-radius:50%; background:var(--green); }
+.inbox-card h3 { margin:8px 0 4px; }
+.inbox-card button { margin-top:6px; }

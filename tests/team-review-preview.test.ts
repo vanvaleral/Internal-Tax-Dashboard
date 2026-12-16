@@ -6,14 +6,44 @@ import { validReviewTemplate } from "../lib/team-review-template.ts";
 
 const read = (file: string) => readFileSync(new URL(`../public/${file}`, import.meta.url), "utf8");
 
+test("personal summary deep link shows fictional feedback without a submission", () => {
+  const dom = new JSDOM(read("team-review-preview.html"), { runScripts:"outside-only", url:"https://example.org/?preview=personal" });
+  try {
+    const doc = dom.window.document;
+    dom.window.eval(read("team-review-preview.js"));
+    assert.match(doc.querySelector("h2")!.textContent!, /Ringkasan pribadi saya/);
+    assert.match(doc.querySelector(".personal-feedback")!.textContent!, /Perlu dikembangkan/);
+    assert.equal(doc.querySelectorAll(".comparison tbody tr").length, 6);
+    assert.doesNotMatch(doc.body.textContent!, /NaN/);
+    doc.querySelector<HTMLButtonElement>('[data-action="preview-personal"]')!.click();
+    assert.match(doc.querySelector("h2")!.textContent!, /Pusat Notifikasi/);
+    doc.querySelector<HTMLButtonElement>('[data-action="sample-personal"]')!.click();
+    assert.match(doc.querySelector("h2")!.textContent!, /Ringkasan pribadi saya/);
+  } finally { dom.window.close(); }
+});
+
+test("results preview opens from a sample notification without completing a review", () => {
+  const dom = new JSDOM(read("team-review-preview.html"), { runScripts:"outside-only" });
+  try {
+    const { document:doc } = dom.window;
+    dom.window.eval(read("team-review-preview.js"));
+    doc.querySelector<HTMLButtonElement>('[data-action="preview-results"]')!.click();
+    assert.match(doc.body.textContent!, /Pusat Notifikasi/);
+    doc.querySelector<HTMLButtonElement>('[data-action="recognition"]')!.click();
+    assert.equal(doc.querySelectorAll(".recognition-card").length, 5);
+    assert.equal(doc.querySelector('[data-action="own-summary"]'), null);
+  } finally { dom.window.close(); }
+});
+
 test("management sheet previews unsaved edits and preserves them on conflict", async () => {
   const dom = new JSDOM(read("team-review-editor.html"), { runScripts:"outside-only", url:"https://example.org/" });
   const w = dom.window;
   const doc = w.document;
   try {
     const source = read("team-review-preview.js");
-    const template = JSON.parse(source.split("const defaults = ")[1].split(";\n  if (window.editTeamReview)")[0]);
+    const template = JSON.parse(source.split("const defaults = ")[1].split(";\n  function toTen")[0]);
     assert.ok(validReviewTemplate(template));
+    assert.equal(validReviewTemplate(template, true), false);
     assert.equal(validReviewTemplate({ ...template, criteria:[] }), false);
     let saves = 0;
     w.fetch = async (_, init) => {
@@ -21,7 +51,8 @@ test("management sheet previews unsaved edits and preserves them on conflict", a
       const body = JSON.parse(String(init.body));
       assert.equal(body.version, 1);
       assert.equal(body.template.criteria[0].title, "<b>Baru</b>");
-      assert.ok(validReviewTemplate(body.template));
+      assert.ok(validReviewTemplate(body.template, true));
+      assert.equal(body.template.scale.length, 10);
       saves++;
       return saves === 1 ? Response.json({error:"Conflict"}, {status:409}) : Response.json({version:2});
     };
@@ -34,8 +65,8 @@ test("management sheet previews unsaved edits and preserves them on conflict", a
     const anchor = () => doc.querySelector<HTMLTextAreaElement>("tbody td:nth-child(5) textarea")!;
     anchor().value = "Edited description";
     anchor().dispatchEvent(new w.Event("input"));
-    click("#scores button:nth-child(3)");
-    assert.equal(anchor().value, template.criteria[0].anchors[1]);
+    click("#scores button:nth-child(10)");
+    assert.equal(anchor().value, template.criteria[0].anchors[2]);
     click("#scores button:first-child");
     assert.equal(anchor().value, "Edited description");
     const field = doc.querySelector<HTMLTextAreaElement>("tbody textarea")!;
@@ -63,9 +94,11 @@ for (const count of [6, 18]) test(`preview with ${count} criteria preserves priv
     const click = (action: string) => doc.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.click();
     const next = () => doc.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles:true, cancelable:true }));
     const rate = (person: number, value: string) => doc.querySelector<HTMLInputElement>(`[name="person-${person}"][value="${value}"]`)!.click();
-    assert.doesNotMatch(doc.body.textContent!, /Pratinjau|Data contoh|Simulasi/);
+    assert.doesNotMatch(doc.body.textContent!, /Data contoh|Simulasi/);
     doc.querySelector<HTMLInputElement>(count === 18 ? "[data-full]" : "[data-short]")!.click();
     click("launch");
+    assert.match(doc.body.textContent!, /Pusat Notifikasi/);
+    click("instructions");
     assert.ok(doc.body.textContent!.includes(`${count} kriteria`));
     click("open");
     const candidates = () => [...doc.querySelectorAll<HTMLInputElement>("[data-nominee]")];
@@ -91,11 +124,11 @@ for (const count of [6, 18]) test(`preview with ${count} criteria preserves priv
     assert.match(doc.querySelector("[data-error]")!.textContent!, /Ari/);
     for (let criterion = 0; criterion < count; criterion++) {
       if (criterion === count - 1) assert.match(doc.querySelector("h2")!.textContent!, /Kreativitas/);
-      for (let person = 0; person < 5; person++) rate(person, person === 0 ? "unobserved" : "3");
+      for (let person = 0; person < 5; person++) rate(person, person === 0 ? "unobserved" : "5");
       if (criterion === 0) rate(4, "unobserved");
       if (criterion === count - 1) {
         assert.equal(doc.querySelectorAll(".review-anchors dt").length, 5);
-        rate(4, "2");
+        rate(4, "10");
       }
       next();
     }
@@ -134,8 +167,8 @@ for (const count of [6, 18]) test(`preview with ${count} criteria preserves priv
     assert.match(doc.querySelector("h2")!.textContent!, /Ringkasan pribadi saya/);
     const rows = doc.querySelectorAll(".comparison tbody tr");
     assert.equal(rows.length, count);
-    assert.deepEqual([...rows[0].querySelectorAll("td")].map(td => td.textContent), ["–","2,3","–"]);
-    assert.deepEqual([...rows[count-1].querySelectorAll("td")].map(td => td.textContent), ["2","2,7","-0,7"]);
+    assert.deepEqual([...rows[0].querySelectorAll("td")].map(td => td.textContent), ["–","3,7","–"]);
+    assert.deepEqual([...rows[count-1].querySelectorAll("td")].map(td => td.textContent), ["10","4,3","+5,7"]);
     assert.equal(doc.querySelector("[data-own-example]")!.textContent, own.value);
     assert.doesNotMatch(doc.body.textContent!, /A sample note/);
   } finally { dom.window.close(); }

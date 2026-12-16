@@ -21,7 +21,7 @@ async function handle(request: Request) {
     if (request.method === "GET") return json({ ...data, user:actor.userId });
     if (!request.headers.get("content-type")?.startsWith("application/json")) return json({}, 415);
     const body = await request.json().catch(() => null);
-    if (!validReviewTemplate(body?.template) || JSON.stringify(body.template).length > 180000)
+    if (!validReviewTemplate(body?.template, true) || JSON.stringify(body.template).length > 180000)
       return json({ error:"Periksa kelengkapan pertanyaan dan panjang teks." }, 400);
     const conflict = () => json({ error:"Versi baru sudah tersimpan. Salin perubahan Anda sebelum memuat ulang halaman." }, 409);
     if (body.version !== data.version) return conflict();

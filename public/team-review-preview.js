@@ -245,8 +245,23 @@
       "Apa satu hal yang sebaiknya tim ubah tahun depan? Bagaimana kita tahu perubahan itu berhasil?"
     ]
   };
-  if (window.editTeamReview) window.editTeamReview(defaults, preview);
-  else preview(defaults);
+  function toTen(template) {
+    if (template.scale.length === 10) return template;
+    const [best, strong, meets, below, weak] = template.scale;
+    return { ...template,
+      scale:[best, "Hampir selalu melampaui standar kerja", strong, "Sedikit melampaui standar kerja", meets,
+        "Hampir memenuhi standar kerja", below, "Sering belum memenuhi standar kerja",
+        "Jauh di bawah standar pada sebagian besar pekerjaan", weak],
+      criteria:template.criteria.map(row => {
+        const positions = row.anchors.length === 3 ? [0,4,9] : [0,2,4,6,9];
+        const anchors = Array(10).fill("");
+        row.anchors.forEach((text, index) => { anchors[positions[index]] = text; });
+        return { ...row, anchors };
+      })
+    };
+  }
+  if (window.editTeamReview) window.editTeamReview(toTen(defaults), preview, toTen);
+  else preview(toTen(defaults));
 
   function preview(template) {
   document.querySelector(".review h1").textContent = template.title;
@@ -283,7 +298,27 @@
         <label class="nominee"><input type="radio" name="scope" data-full checked><span><strong>Lengkap · ${full.length} kriteria</strong><br><small>Semua kriteria penilaian.</small></span></label>
         <label class="nominee"><input type="radio" name="scope" data-short><span><strong>Ringkas · ${short.length} kriteria</strong><br><small>${short.map(row => row.title).join(', ')}.</small></span></label>
       </fieldset>
-      <button type="button" class="primary" data-action="launch">Buka formulir</button>`, moveFocus);
+      <div class="actions"><button type="button" class="primary" data-action="launch">Pratinjau undangan</button>
+      <button type="button" data-action="preview-results">Pratinjau hasil tim</button>
+      <button type="button" data-action="preview-personal">Pratinjau ringkasan pribadi</button></div>`, moveFocus);
+  }
+
+  function inbox({ tag, title, message, action, button }) {
+    screen(`<p class="eyebrow">PRATINJAU / TAMPILAN STAF</p><h2 tabindex="-1">Pusat Notifikasi</h2>
+      <article class="inbox-card">
+        <div class="inbox-heading"><span class="inbox-dot" aria-hidden="true"></span><strong>Team Review</strong><span>${tag}</span></div>
+        <h3>${title}</h3><p>${message}</p>
+        <button type="button" class="primary" data-action="${action}">${button}</button>
+      </article>
+      <p class="hint">Tampilan contoh. Tidak ada notifikasi yang dikirim.</p>`);
+  }
+
+  function invitation() {
+    inbox({
+      tag:"Perlu diisi", title:"Evaluasi rekan kerja sudah dibuka",
+      message:"Berikan apresiasi kepada rekan, nilai kerja sama sepanjang tahun, dan isi penilaian diri.",
+      action:"instructions", button:"Isi kuesioner"
+    });
   }
 
   function notification() {
@@ -316,17 +351,17 @@
     const topic = topics[step];
     screen(`<p class="eyebrow">BAGIAN 2 / PENILAIAN ${step + 1} DARI ${topics.length}</p><h2 tabindex="-1">${topic.title}</h2>
       <progress max="${topics.length}" value="${step}" aria-label="Kriteria sebelumnya"></progress><p>${topic.question}</p>
-      <p class="hint"><strong>1 = ${scale[0]} · 3 = ${scale[2]} · 5 = ${scale[4]}</strong><br>Gunakan standar kerja sesuai tanggung jawab masing-masing. Pilih “${unobserved}” jika Anda belum melihat langsung pekerjaannya.</p>
-      <details ${topic.anchors.length === 5 ? "open" : ""}><summary>${topic.anchors.length === 5 ? "Panduan penilaian · nilai 1 sampai 5" : "Contoh nilai 1, 3, dan 5 untuk kriteria ini"}</summary>
-        <dl class="review-anchors">${(topic.anchors.length === 5 ? [1,2,3,4,5] : [1,3,5]).map((score, i) => `<dt>${score} · ${scale[score - 1]}</dt><dd>${topic.anchors[i]}</dd>`).join("")}</dl>
+      <p class="hint"><strong>1 = ${scale[0]} · 5 = ${scale[4]} · 10 = ${scale[9]}</strong><br>Gunakan standar kerja sesuai tanggung jawab masing-masing. Pilih “${unobserved}” jika Anda belum melihat langsung pekerjaannya.</p>
+      <details ${topic.guide ? "open" : ""}><summary>Panduan penilaian · skala 1–10</summary>
+        <dl class="review-anchors">${topic.anchors.map((anchor, i) => anchor ? `<dt>${i + 1} · ${scale[i]}</dt><dd>${anchor}</dd>` : "").join("")}</dl>
         <p>${topic.guide || "Gunakan nilai yang paling sesuai dengan pekerjaan yang Anda amati."}</p>
       </details>
       <form data-topic>
         ${subjects.map((person, i) => `<fieldset>
           <legend>${person.name} <span>${person.team}</span></legend>
           <div class="choices">${[...scale, unobserved].map((label, j) => {
-            const value = j === 5 ? "unobserved" : String(j + 1);
-            return `<label class="choice"><input type="radio" name="person-${i}" value="${value}" aria-label="${j === 5 ? label : `${j + 1}: ${label}`}" ${ratings[step][i] === value ? "checked" : ""}><span>${j === 5 ? label : j + 1}</span></label>`;
+            const value = j === scale.length ? "unobserved" : String(j + 1);
+            return `<label class="choice"><input type="radio" name="person-${i}" value="${value}" aria-label="${j === scale.length ? label : `${j + 1}: ${label}`}" ${ratings[step][i] === value ? "checked" : ""}><span>${j === scale.length ? label : j + 1}</span></label>`;
           }).join("")}</div>
         </fieldset>`).join("")}
         <p class="error" data-error role="alert"></p>
@@ -335,7 +370,7 @@
   }
 
   function comments() {
-    screen(`<p class="eyebrow">BAGIAN 3 / CATATAN OPSIONAL</p><h2 tabindex="-1">Kekuatan dan saran pengembangan</h2><p>Jika Anda memberi nilai 1 atau 5, ceritakan satu kejadian yang mendasari penilaian Anda. Cukup jelaskan tindakan dan dampaknya tanpa menyebut identitas klien.</p>
+    screen(`<p class="eyebrow">BAGIAN 3 / CATATAN OPSIONAL</p><h2 tabindex="-1">Kekuatan dan saran pengembangan</h2><p>Jika Anda memberi nilai 1 atau 10, ceritakan satu kejadian yang mendasari penilaian Anda. Cukup jelaskan tindakan dan dampaknya tanpa menyebut identitas klien.</p>
       ${subjects.map((person, i) => `<fieldset><legend>${person.name}</legend>
         <label class="note">${prompts[0]} <textarea data-note="creative" data-person="${i}" maxlength="400"></textarea></label>
         <label class="note">${prompts[1]} <textarea data-note="strength" data-person="${i}" maxlength="500"></textarea></label>
@@ -362,24 +397,44 @@
     [3,null,null],[2,2,3],[2,2,2],[3,3,2],[2,1,2],[2,3,2],[3,2,3],[2,null,null],
     [2,3,2],[3,3,2],[2,2,3],[2,3,3]];
 
-  function ownSummary() {
-    const rows = topics.map((topic, i) => {
-      const self = ratings[i].at(-1);
-      const peers = (peerSamples[full.indexOf(topic)] || []).filter(Number.isFinite);
+  function personalNotification() {
+    inbox({
+      tag:"Pribadi", title:"Ringkasan evaluasi Anda sudah tersedia",
+      message:"Lihat perbandingan penilaian diri dan rekan, serta rangkuman masukan yang telah ditinjau Supervisor.",
+      action:"sample-personal", button:"Lihat ringkasan pribadi"
+    });
+  }
+
+  function ownSummary(sample = false) {
+    const demoRatings = [3,5,3,5,5,3];
+    const rows = (sample ? short : topics).map((topic, i) => {
+      const self = sample ? String(demoRatings[i] ?? 5) : ratings[i].at(-1);
+      const peers = (peerSamples[full.indexOf(topic)] || []).filter(Number.isFinite).map(score => [1,3,5,7,10][score - 1]);
       const mean = peers.length >= 3 ? peers.reduce((sum, score) => sum + score, 0) / peers.length : null;
-      const gap = mean !== null && self !== "unobserved" ? Number(self) - mean : null;
+      const gap = mean !== null && self && self !== "unobserved" ? Number(self) - mean : null;
       const format = value => value.toFixed(1).replace(".", ",");
-      return `<tr><th scope="row">${topic.title}</th><td>${self === "unobserved" ? "–" : self}</td>
+      return `<tr><th scope="row">${topic.title}</th><td>${!self || self === "unobserved" ? "–" : self}</td>
         <td>${mean === null ? "–" : format(mean)}</td><td>${gap === null ? "–" : (gap > 0 ? "+" : "") + format(gap)}</td></tr>`;
     });
     screen(`<p class="eyebrow">HASIL PRIBADI</p><h2 tabindex="-1">Ringkasan pribadi saya</h2>
-      <p>Kolom Diri berisi penilaian Anda. Kolom Rekan menggunakan angka ilustratif. Tanda – berarti belum ada cukup penilaian.</p>
-      <p class="hint">1 paling baik · 3 sesuai harapan. Selisih = diri dikurangi rekan. Angka positif berarti rekan menilai Anda lebih baik daripada penilaian Anda sendiri.</p>
+      <p class="hint">${sample ? "Contoh fiktif · Ari · Accounting. Nilai dan masukan hanya untuk pratinjau." : "Kolom Diri berisi penilaian Anda. Kolom Rekan menggunakan angka ilustratif."} Ringkasan pribadi tidak tampil di hasil tim.</p>
+      <section class="personal-feedback" aria-labelledby="peer-feedback">
+        <h3 id="peer-feedback">Rangkuman masukan rekan</h3>
+        <p class="hint">Contoh rangkuman setelah ditinjau Supervisor, tanpa nama penilai atau komentar mentah.</p>
+        <div class="recognition-grid">
+          <article class="recognition-card"><h3>Kekuatan</h3><p>Catatan rekonsiliasi rapi dan sumber angka mudah ditelusuri. Tim pajak dapat melanjutkan pekerjaan tanpa meminta ulang dokumen.</p></article>
+          <article class="recognition-card"><h3>Perlu dikembangkan</h3><p>Jika dokumen klien belum lengkap, beri tahu PIC terkait lebih awal dan jelaskan pekerjaan mana yang masih bisa dilanjutkan.</p></article>
+        </div>
+        <p><strong>Saran Supervisor:</strong> Sepakati batas waktu untuk mengingatkan klien dan beri kabar ke tim sebelum tenggat terancam.</p>
+      </section>
+      <h3>Perbandingan nilai</h3>
+      <p class="hint">Tanda – berarti belum dinilai atau belum ada cukup masukan.</p>
+      <p class="hint">1 paling baik · 5 sesuai harapan · 10 perlu banyak perbaikan. Selisih = diri dikurangi rekan. Angka positif berarti rekan menilai Anda lebih baik daripada penilaian Anda sendiri.</p>
       <table class="comparison"><thead><tr><th scope="col">Kriteria</th><th scope="col">Diri</th><th scope="col">Rekan</th><th scope="col">Selisih</th></tr></thead>
         <tbody>${rows.join("")}</tbody></table>
       <h3>${prompts[0]}</h3><p data-own-example></p>
-      <button type="button" data-action="recognition">Kembali ke apresiasi tim</button>`);
-    host.querySelector("[data-own-example]").textContent = notes.at(-1).creative.trim() || "Belum ada catatan.";
+      <button type="button" data-action="${sample ? "preview-personal" : "recognition"}">${sample ? "Kembali ke notifikasi" : "Kembali ke apresiasi tim"}</button>`);
+    host.querySelector("[data-own-example]").textContent = sample ? "Menguji daftar pengecualian pada sampel yang sama dan mengurangi waktu pemeriksaan tanpa melewatkan selisih." : notes.at(-1).creative.trim() || "Belum ada catatan.";
   }
 
   function supervisorReview() {
@@ -390,7 +445,7 @@
           <dt>Ekspektasi peran</dt><dd>Rekonsiliasi dapat ditelusuri ke dokumen sumber dan diserahkan sesuai tenggat yang disepakati.</dd>
           <dt>Masukan rekan: 3 observasi yang dapat dinilai</dt><dd>Ketelitian dan serah terima disebut sebagai kekuatan. </dd>
           <dt>Bukti yang diperiksa Supervisor</dt><dd>Dua rekonsiliasi sampel memiliki referensi sumber dan catatan koreksi. Satu penyerahan tertunda saat data belum lengkap; risiko disampaikan sebelum tenggat.</dd>
-          <dt>Kreativitas · contoh perbandingan</dt><dd>Diri sendiri: 2 · Rekan: 3 (3 observasi). Daftar pengecualian memangkas pengecekan dari 40 ke 25 menit pada sampel yang sama tanpa mengurangi selisih yang ditemukan. Uji lagi pada periode lain sebelum diterapkan ke seluruh tim.</dd>
+          <dt>Kreativitas · contoh perbandingan</dt><dd>Diri sendiri: 3 · Rekan: 5 (3 observasi). Daftar pengecualian memangkas pengecekan dari 40 ke 25 menit pada sampel yang sama tanpa mengurangi selisih yang ditemukan. Uji lagi pada periode lain sebelum diterapkan ke seluruh tim.</dd>
           <dt>Contoh tindak lanjut</dt><dd>Pertahankan pemeriksaan silang. Sepakati batas waktu untuk eskalasi data yang belum diterima.</dd>
         </dl>
       </details>
@@ -411,10 +466,15 @@
   }
 
   function resultsNotification() {
-    screen('<p class="eyebrow">APRESIASI TIM</p><h2 tabindex="-1">Hasil evaluasi</h2><button type="button" class="notification" data-action="recognition">Apresiasi akhir tahun siap dilihat<br><span class="hint">Buka penghargaan per kategori.</span></button>');
+    inbox({
+      tag:"Hasil tersedia", title:"Apresiasi akhir tahun sudah tersedia",
+      message:"Lihat rekan yang mendapat apresiasi dan contoh kontribusi mereka.",
+      action:"recognition", button:"Lihat hasil tim"
+    });
   }
 
   function recognition() {
+    const submitted = ratings[topics.length - 1].every(Boolean);
     const ranked = categories.map((entry, i) => {
       const scores = (sampleTotals[i] || people.map(() => 0)).map((votes, person) => ({ person, votes:votes + Number(nominations[i].picks.includes(person)) }))
         .filter(row => row.votes >= 2).sort((a, b) => b.votes - a.votes);
@@ -430,7 +490,8 @@
       <p>Hasil ini menggabungkan nominasi Anda dengan suara ilustratif. Nama ditampilkan menurut abjad, bukan peringkat.</p>
       <div class="recognition-grid">${ranked.join("")}</div>
       <p class="hint">Nilai pribadi, identitas penilai, dan komentar mentah tidak muncul di sini.</p>
-      <button type="button" data-action="own-summary">Lihat ringkasan pribadi</button>`);
+      <div class="actions"><button type="button" data-action="preview-results">Kembali ke notifikasi</button>
+      ${submitted ? '<button type="button" data-action="own-summary">Lihat ringkasan pribadi</button>' : ""}</div>`);
   }
 
   host.addEventListener("input", event => {
@@ -495,7 +556,11 @@
     switch (event.target.closest("[data-action]")?.dataset.action) {
       case "launch":
         topics = host.querySelector("[data-full]").checked ? full : short;
-        notification(); break;
+        invitation(); break;
+      case "instructions": notification(); break;
+      case "preview-results": resultsNotification(); break;
+      case "preview-personal": personalNotification(); break;
+      case "sample-personal": ownSummary(true); break;
       case "open": nomination(); break;
       case "back-nomination": if (category > 0) { category--; nomination(); } else notification(); break;
       case "back": if (step > 0) { step--; question(); } else nomination(); break;
@@ -508,6 +573,7 @@
     }
   });
 
-  start(false);
+  if (new URLSearchParams(location.search).get("preview") === "personal") ownSummary(true);
+  else start(false);
   }
 })();
