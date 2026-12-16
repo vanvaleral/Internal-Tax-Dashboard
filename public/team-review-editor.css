@@ -65,6 +65,7 @@ h1,h2 { font-family:inherit; }
 .sheet input { width:16px; height:16px; accent-color:var(--accent); cursor:pointer; }
 #help { padding:9px 14px; border-top:1px solid var(--line); font-size:11px; }
 #return { margin-block:12px; }
+.cycle-link { display:inline-flex; align-items:center; min-height:34px; padding:6px 12px; border-radius:9px; color:var(--green); background:var(--tint); font-size:12px; font-weight:650; }
 .embedded body { background:transparent; }
 .embedded .editor { padding:0; gap:0; }
 .embedded .editor-head { display:contents; }

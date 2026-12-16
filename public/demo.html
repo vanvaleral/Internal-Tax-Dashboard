@@ -6874,6 +6874,7 @@
               return `<button class="announcement-item ${unreadItem ? "unread" : ""}" data-read-announcement="${item.id}">
                 <div class="announcement-item-head"><strong data-inbox-copy="title" data-inbox-source="${escapeAttr(item.sourceType || "")}">${escapeHtml(item.title)}</strong>${unreadItem ? `<span class="pill accent">New</span>` : ``}</div>
                 <p data-inbox-copy="message" data-inbox-source="${escapeAttr(item.sourceType || "")}">${escapeHtml(item.message)}</p>
+                ${teamReviewNoticeLink(item)}
                 <div class="announcement-meta">${escapeHtml(item.sender)} · ${announcementAudienceLabel(item.audience)} · ${new Date(item.createdAt).toLocaleString("id-ID")}</div>
               </button>`;
             }).join("") || `<div class="empty-state">No notifications for you yet.</div>`}
@@ -6897,6 +6898,7 @@
                 return `<button class="announcement-item ${unreadItem ? "unread" : ""}" data-read-announcement="${item.id}">
                   <div class="announcement-item-head"><strong data-inbox-copy="title" data-inbox-source="${escapeAttr(item.sourceType || "")}">${escapeHtml(item.title)}</strong>${unreadItem ? `<span class="pill accent">New</span>` : `<span class="pill neutral">Read</span>`}</div>
                   <p data-inbox-copy="message" data-inbox-source="${escapeAttr(item.sourceType || "")}">${escapeHtml(item.message)}</p>
+                  ${teamReviewNoticeLink(item)}
                   <div class="announcement-meta">${escapeHtml(item.sender)} · ${announcementAudienceLabel(item.audience)} · ${new Date(item.createdAt).toLocaleString("id-ID")}</div>
                 </button>`;
               }).join("") || `<div class="empty-state">No notifications for you yet.</div>`}
@@ -6959,6 +6961,11 @@
           if (state.currentView === "dashboard-view" && state.managementTab === "structure" && window.WorkspaceFeatures.manager()) renderDashboard();
         });
       }
+    }
+
+    function teamReviewNoticeLink(item) {
+      return item.sourceType === "team_review" && /^[0-9a-f-]{36}$/i.test(item.reviewId || "")
+        ? `<a class="ghost-btn" href="/team-review-cycle.html?id=${encodeURIComponent(item.reviewId)}" target="_blank" rel="noopener">Buka evaluasi</a>` : "";
     }
 
     function syncTeamReview(view) {

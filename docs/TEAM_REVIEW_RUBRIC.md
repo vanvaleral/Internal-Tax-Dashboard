@@ -13,8 +13,34 @@ Migration 20261216061828 adds team_review_templates and seeds version 1.
 Saves append a new snapshot with the authenticated editor ID and timestamp.
 Concurrent saves against the same version conflict instead of overwriting.
 Keep prior versions; roll back by disabling the editor, not dropping history.
-No review cycle, notification or response is created. Future cycles should pin
-one template version before invitations go out and never follow later edits.
+Saving a template does not open a review or notify anyone. **Kelola evaluasi**
+uses the saved template version at launch; later template edits do not change
+an open cycle. Migration 20261216070000 adds the cycle and member tables and
+the transactional lifecycle function. It sends nothing by itself.
+
+## Pilot and release
+
+1. Apply and verify the cycle migration before deploying the UI. Save a new
+   questionnaire version if the latest still uses the old scoring direction.
+2. In Management > Team Review > Kelola evaluasi, choose **Buat test pribadi**.
+   Only the creator is invited. Submit a self-review from Notification Center
+   or **Buka sebagai peserta test**, then return to Management to close it.
+3. Open your name, enter strengths, development feedback and supervisor
+   advice, then select **Simpan telaah** and **Rilis hasil**. Check the new
+   private notification. The test has no other reviewers, so peer scores
+   remain blank. The standalone preview shows fictional peers for comparison.
+4. Only use **Buka evaluasi untuk tim** after testing and notifying staff of
+   the review's purpose and confidentiality. It invites active accounts with
+   a login at launch. Closing stops all new submissions; release requires
+   marking each personal summary reviewed. In-app notifications are separate
+   from operating-system push alerts.
+
+Staff can access only their own released summary and shared recognition.
+Peer averages and reviewer-only comment groups require three observations.
+Raw comments never appear in participant results. Recognition applies the
+same minimum of three nominations and suppresses unresolved cutoff ties.
+Existing test cycles are kept apart from live cycles. To disable a rollout,
+remove the feature entry points and API rather than deleting review history.
 
 New template saves use a 1–10 scale, with 10 strongest and 6 meeting expectations.
 Legacy template snapshots stay unchanged. The editor reverses legacy scoring

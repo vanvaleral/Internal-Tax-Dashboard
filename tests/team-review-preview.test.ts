@@ -79,6 +79,18 @@ test("management sheet previews unsaved edits and preserves them on conflict", a
     click("#review-results");
     assert.match(doc.querySelector("#review-flow h2")!.textContent!, /Telaah hasil/);
     assert.ok(doc.querySelector("#review-flow .review-evidence"));
+    assert.equal(doc.querySelectorAll("[data-advice-person]").length, 4);
+    const advice = doc.querySelector<HTMLTextAreaElement>('[data-advice-person="1"]')!;
+    advice.value = "Bela's next step <b>example</b>";
+    advice.dispatchEvent(new w.Event("input", { bubbles:true }));
+    click('[data-action="preview-advice"][data-person="1"]');
+    assert.match(doc.querySelector("#review-flow")!.textContent!, /Bela · Tax/);
+    assert.equal(doc.querySelector("[data-supervisor-advice]")?.textContent, advice.value);
+    assert.equal(doc.querySelector("[data-supervisor-advice] b"), null);
+    click('[data-action="close-review"]');
+    click('[data-action="preview-advice"][data-person="0"]');
+    assert.doesNotMatch(doc.querySelector("[data-supervisor-advice]")!.textContent!, /Bela's next step/);
+    click('[data-action="close-review"]');
     click("#return");
     assert.equal(doc.activeElement?.id, "review-results");
     click("#save"); await wait();

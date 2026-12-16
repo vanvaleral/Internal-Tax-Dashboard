@@ -278,6 +278,9 @@
     { name:"Ari", team:"Accounting" }, { name:"Bela", team:"Tax" },
     { name:"Citra", team:"Accounting" }, { name:"Dian", team:"Tax" }
   ];
+  const supervisorAdvice = people.map((_, i) => i === 0
+    ? "Sepakati batas waktu untuk mengingatkan klien dan beri kabar ke tim sebelum tenggat terancam."
+    : "");
   const sampleTotals = [[3,2,2,1],[1,3,3,0],[2,1,1,3],[1,0,3,2],[1,2,3,1]];
   const subjects = [...people, { name:"Diri sendiri", team:"Evaluasi diri" }];
   const team = { workload:"", suggestion:"" };
@@ -410,9 +413,11 @@
     });
   }
 
-  function ownSummary(sample = false) {
+  function ownSummary(sample = false, personIndex = null) {
     const demoRatings = [8,6,8,6,6,8];
-    const rows = (sample ? short : topics).map((topic, i) => {
+    const person = people[personIndex ?? 0];
+    const hasSampleScores = personIndex === null || personIndex === 0;
+    const rows = (hasSampleScores ? (sample ? short : topics) : []).map((topic, i) => {
       const self = sample ? String(demoRatings[i] ?? 6) : ratings[i].at(-1);
       const peers = (peerSamples[full.indexOf(topic)] || []).filter(Number.isFinite).map(score => [10,8,6,4,1][score - 1]);
       const mean = peers.length >= 3 ? peers.reduce((sum, score) => sum + score, 0) / peers.length : null;
@@ -422,30 +427,35 @@
         <td>${mean === null ? "–" : format(mean)}</td><td>${gap === null ? "–" : (gap > 0 ? "+" : "") + format(gap)}</td></tr>`;
     });
     screen(`<p class="eyebrow">HASIL PRIBADI</p><h2 tabindex="-1">Ringkasan pribadi saya</h2>
-      <p class="hint">${sample ? "Contoh fiktif · Ari · Accounting. Nilai dan masukan hanya untuk pratinjau." : "Kolom Diri berisi penilaian Anda. Kolom Rekan menggunakan angka ilustratif."} Ringkasan pribadi tidak tampil di hasil tim.</p>
+      <p class="hint">${sample ? `Contoh fiktif · ${person.name} · ${person.team}. Nilai dan masukan hanya untuk pratinjau.` : "Kolom Diri berisi penilaian Anda. Kolom Rekan menggunakan angka ilustratif."} Ringkasan pribadi tidak tampil di hasil tim.</p>
       <section class="personal-feedback" aria-labelledby="peer-feedback">
         <h3 id="peer-feedback">Rangkuman masukan rekan</h3>
         <p class="hint">Contoh rangkuman setelah ditinjau Supervisor, tanpa nama penilai atau komentar mentah.</p>
-        <div class="recognition-grid">
+        ${hasSampleScores ? `<div class="recognition-grid">
           <article class="recognition-card"><h3>Kekuatan</h3><p>Catatan rekonsiliasi rapi dan sumber angka mudah ditelusuri. Tim pajak dapat melanjutkan pekerjaan tanpa meminta ulang dokumen.</p></article>
           <article class="recognition-card"><h3>Perlu dikembangkan</h3><p>Jika dokumen klien belum lengkap, beri tahu PIC terkait lebih awal dan jelaskan pekerjaan mana yang masih bisa dilanjutkan.</p></article>
-        </div>
-        <p><strong>Saran Supervisor:</strong> Sepakati batas waktu untuk mengingatkan klien dan beri kabar ke tim sebelum tenggat terancam.</p>
+        </div>` : "<p>Belum ada rangkuman masukan untuk contoh ini.</p>"}
+        <p><strong>Saran Supervisor:</strong> <span data-supervisor-advice></span></p>
       </section>
       <h3>Perbandingan nilai</h3>
       <p class="hint">Tanda – berarti belum dinilai atau belum ada cukup masukan.</p>
       <p class="hint">1 perlu banyak perbaikan · 6 sesuai harapan · 10 nilai tertinggi. Selisih = diri dikurangi rekan. Angka positif berarti nilai diri lebih tinggi daripada rata-rata nilai rekan.</p>
       <table class="comparison"><thead><tr><th scope="col">Kriteria</th><th scope="col">Diri</th><th scope="col">Rekan</th><th scope="col">Selisih</th></tr></thead>
-        <tbody>${rows.join("")}</tbody></table>
+        <tbody>${rows.join("") || '<tr><td colspan="4">Belum ada contoh nilai.</td></tr>'}</tbody></table>
       <h3>${prompts[0]}</h3><p data-own-example></p>
-      <button type="button" data-action="${sample ? "preview-personal" : "recognition"}">${sample ? "Kembali ke notifikasi" : "Kembali ke apresiasi tim"}</button>`);
-    host.querySelector("[data-own-example]").textContent = sample ? "Menguji daftar pengecualian pada sampel yang sama dan mengurangi waktu pemeriksaan tanpa melewatkan selisih." : notes.at(-1).creative.trim() || "Belum ada catatan.";
+      <button type="button" data-action="${personIndex !== null ? "close-review" : sample ? "preview-personal" : "recognition"}">${personIndex !== null ? "Kembali ke telaah hasil" : sample ? "Kembali ke notifikasi" : "Kembali ke apresiasi tim"}</button>`);
+    host.querySelector("[data-supervisor-advice]").textContent = supervisorAdvice[personIndex ?? 0].trim() || "Belum ada saran.";
+    host.querySelector("[data-own-example]").textContent = sample ? (hasSampleScores ? "Menguji daftar pengecualian pada sampel yang sama dan mengurangi waktu pemeriksaan tanpa melewatkan selisih." : "Belum ada catatan.") : notes.at(-1).creative.trim() || "Belum ada catatan.";
   }
 
   function supervisorReview() {
+    const adviceField = i => `<label class="note">Saran Supervisor untuk ${people[i].name}
+      <textarea data-advice-person="${i}" maxlength="1200" placeholder="Tuliskan langkah pengembangan yang bisa dilakukan."></textarea></label>
+      <button type="button" data-action="preview-advice" data-person="${i}">Pratinjau ringkasan ${people[i].name}</button>`;
     screen(`<p class="eyebrow">MANAJEMEN / ILUSTRASI HASIL</p><h2 tabindex="-1">Telaah hasil sebelum publikasi</h2>
       <p>Bandingkan masukan rekan dengan standar kerja dan bukti pekerjaan. Jangan ubah nominasi, jumlah penilai, atau nilai rekan menjadi rumus bonus.</p>
-      <details class="review-evidence"><summary>Ari · Accounting</summary>
+      <p class="hint">Buka nama staf untuk menulis saran. Perubahan hanya berlaku selama pratinjau terbuka.</p>
+      <details class="review-evidence" open><summary>Ari · Accounting</summary>
         <dl class="review-anchors">
           <dt>Ekspektasi peran</dt><dd>Rekonsiliasi dapat ditelusuri ke dokumen sumber dan diserahkan sesuai tenggat yang disepakati.</dd>
           <dt>Masukan rekan: 3 observasi yang dapat dinilai</dt><dd>Ketelitian dan serah terima disebut sebagai kekuatan. </dd>
@@ -453,6 +463,7 @@
           <dt>Kreativitas · contoh perbandingan</dt><dd>Diri sendiri: 8 · Rekan: 6 (3 observasi). Daftar pengecualian memangkas pengecekan dari 40 ke 25 menit pada sampel yang sama tanpa mengurangi selisih yang ditemukan. Uji lagi pada periode lain sebelum diterapkan ke seluruh tim.</dd>
           <dt>Contoh tindak lanjut</dt><dd>Pertahankan pemeriksaan silang. Sepakati batas waktu untuk eskalasi data yang belum diterima.</dd>
         </dl>
+        ${adviceField(0)}
       </details>
       <details class="review-evidence"><summary>Bela · Tax</summary>
         <dl class="review-anchors">
@@ -460,7 +471,10 @@
           <dt>Masukan rekan: bukti belum cukup</dt><dd>Hanya 1 observasi yang dapat dinilai. Masukan belum cukup untuk dirangkum. Ini bukan berarti kinerjanya buruk.</dd>
           <dt>Bukti yang perlu diperiksa Supervisor</dt><dd>Periksa catatan review, dasar penentuan perlakuan, dan waktu eskalasi pada sampel pekerjaan. Bahas konteks dengan staf sebelum menyimpulkan.</dd>
         </dl>
+        ${adviceField(1)}
       </details>
+      ${people.slice(2).map((person, i) => `<details class="review-evidence"><summary>${person.name} · ${person.team}</summary>
+        <p class="hint">Belum ada rangkuman masukan untuk contoh ini.</p>${adviceField(i + 2)}</details>`).join("")}
       <form data-release-review>
         <fieldset><legend>Yang akan dipublikasikan</legend>
           <p class="hint">Hanya penerima apresiasi per kategori dan contoh kontribusi yang disetujui. Ringkasan pribadi, nama penilai, dan komentar mentah tidak masuk notifikasi tim.</p>
@@ -468,6 +482,7 @@
         </fieldset>
         <button type="submit" class="primary">Lanjut ke hasil</button>
       </form>`);
+    for (const field of host.querySelectorAll("[data-advice-person]")) field.value = supervisorAdvice[Number(field.dataset.advicePerson)];
   }
 
   function resultsNotification() {
@@ -505,6 +520,7 @@
     if (input.matches("[data-team]")) team.suggestion = input.value;
     if (input.name.startsWith("person-")) ratings[step][Number(input.name.slice(7))] = input.value;
     if (input.matches("textarea[data-note]")) notes[Number(input.dataset.person)][input.dataset.note] = input.value;
+    if (input.matches("textarea[data-advice-person]")) supervisorAdvice[Number(input.dataset.advicePerson)] = input.value;
     if (input.matches("[data-nomination-example]")) nominations[category].example = input.value;
   });
   host.addEventListener("change", event => {
@@ -573,6 +589,7 @@
       case "back-notes": comments(); break;
       case "finish": screen('<p class="eyebrow">JAWABAN LENGKAP</p><h2 tabindex="-1">Terima kasih</h2><p>Anda telah menyelesaikan seluruh bagian evaluasi.</p><button type="button" class="primary" data-action="close-review">Lihat tampilan manajemen</button>'); break;
       case "close-review": supervisorReview(); break;
+      case "preview-advice": ownSummary(true, Number(event.target.closest("[data-person]").dataset.person)); break;
       case "recognition": recognition(); break;
       case "own-summary": ownSummary(); break;
     }
