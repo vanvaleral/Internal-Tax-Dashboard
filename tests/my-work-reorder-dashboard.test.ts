@@ -121,16 +121,23 @@ test("My Work keeps the list scroll when opening, changing and closing task deta
       d.tasks.push(...Array.from({length:60},(_,index)=>({id:`long-${index}`,title:`Long list task ${index}`,creatorName:"Ivan",createdAt:1,done:false,version:"v1",favorite:false,favoritedAt:0,steps:[]})));
       await d.api.loadSharedMyWork(true);
       const viewport=()=>d.w.document.querySelector("#my-work-view .my-work-task-list");
+      const highlighted=()=>[...viewport().querySelectorAll('.my-work-open-task[aria-expanded="true"]')];
+      assert.deepEqual(highlighted(),[]);
       let previous=viewport();previous.scrollTop=1260;
       d.row("long-59").click();
       assert.equal(d.api.state.selectedMyWorkId,"long-59");assert.equal(d.api.state.myWorkDetailOpen,true);
+      assert.deepEqual(highlighted(),[d.row("long-59").querySelector(".my-work-open-task")]);
+      assert.equal(d.w.document.getElementById(highlighted()[0].getAttribute("aria-controls")).dataset.myWorkDetailTask,"long-59");
       assert.notEqual(viewport(),previous,"exercise real replacement of the scroll container");
       assert.equal(viewport().scrollTop,1260,"opening details must not jump to the first task");
       previous=viewport();previous.scrollTop=1380;d.row("long-58").click();
+      assert.deepEqual(highlighted(),[d.row("long-58").querySelector(".my-work-open-task")]);
       assert.equal(viewport().scrollTop,1380,"selecting a different task keeps the latest scroll offset");
       await d.api.loadSharedMyWork(true);assert.equal(viewport().scrollTop,1380,"confirmed background reloads retain the position too");
+      assert.deepEqual(highlighted(),[d.row("long-58").querySelector(".my-work-open-task")]);
       d.w.document.querySelector("[data-close-my-work-detail]").click();
       assert.equal(d.api.state.myWorkDetailOpen,false);assert.equal(viewport().scrollTop,1380,"maximizing the left panel keeps its position");
+      assert.deepEqual(highlighted(),[]);
       assert.equal(d.writes.length,0);assert.deepEqual(d.warnings,[]);
     }finally{d.dom.window.close();}
   }
