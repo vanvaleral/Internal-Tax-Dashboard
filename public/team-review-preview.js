@@ -246,24 +246,28 @@
     ]
   };
   function toTen(template) {
-    if (template.scale.length === 10) return template;
+    if (template.scoreDirection === "higher-is-better") return template;
+    if (template.scale.length === 10) return { ...template, scoreDirection:"higher-is-better",
+      scale:[...template.scale].reverse(),
+      criteria:template.criteria.map(row => ({ ...row, anchors:[...row.anchors].reverse() }))
+    };
     const [best, strong, meets, below, weak] = template.scale;
-    return { ...template,
+    return { ...template, scoreDirection:"higher-is-better",
       scale:[best, "Hampir selalu melampaui standar kerja", strong, "Sedikit melampaui standar kerja", meets,
         "Hampir memenuhi standar kerja", below, "Sering belum memenuhi standar kerja",
-        "Jauh di bawah standar pada sebagian besar pekerjaan", weak],
+        "Jauh di bawah standar pada sebagian besar pekerjaan", weak].reverse(),
       criteria:template.criteria.map(row => {
         const positions = row.anchors.length === 3 ? [0,4,9] : [0,2,4,6,9];
         const anchors = Array(10).fill("");
         row.anchors.forEach((text, index) => { anchors[positions[index]] = text; });
-        return { ...row, anchors };
+        return { ...row, anchors:anchors.reverse() };
       })
     };
   }
   if (window.editTeamReview) window.editTeamReview(toTen(defaults), preview, toTen);
   else preview(toTen(defaults));
 
-  function preview(template) {
+  function preview(template, mode) {
   document.querySelector(".review h1").textContent = template.title;
   const escape = value => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const { criteria:full, categories, prompts, scale } = JSON.parse(JSON.stringify(template, (_, value) =>
@@ -280,6 +284,7 @@
 
   const unobserved = "Belum bisa menilai";
   const host = document.getElementById("review-flow");
+  host.dataset.view = mode || "questionnaire";
   const ratings = full.map(() => subjects.map(() => ""));
   const notes = subjects.map(() => ({ creative:"", strength:"", improvement:"" }));
   const nominations = categories.map(() => ({ picks:[], skipped:false, example:"" }));
@@ -351,7 +356,7 @@
     const topic = topics[step];
     screen(`<p class="eyebrow">BAGIAN 2 / PENILAIAN ${step + 1} DARI ${topics.length}</p><h2 tabindex="-1">${topic.title}</h2>
       <progress max="${topics.length}" value="${step}" aria-label="Kriteria sebelumnya"></progress><p>${topic.question}</p>
-      <p class="hint"><strong>1 = ${scale[0]} · 5 = ${scale[4]} · 10 = ${scale[9]}</strong><br>Gunakan standar kerja sesuai tanggung jawab masing-masing. Pilih “${unobserved}” jika Anda belum melihat langsung pekerjaannya.</p>
+      <p class="hint"><strong>1 = ${scale[0]} · 6 = ${scale[5]} · 10 = ${scale[9]}</strong><br>Gunakan standar kerja sesuai tanggung jawab masing-masing. Pilih “${unobserved}” jika Anda belum melihat langsung pekerjaannya.</p>
       <details ${topic.guide ? "open" : ""}><summary>Panduan penilaian · skala 1–10</summary>
         <dl class="review-anchors">${topic.anchors.map((anchor, i) => anchor ? `<dt>${i + 1} · ${scale[i]}</dt><dd>${anchor}</dd>` : "").join("")}</dl>
         <p>${topic.guide || "Gunakan nilai yang paling sesuai dengan pekerjaan yang Anda amati."}</p>
@@ -406,10 +411,10 @@
   }
 
   function ownSummary(sample = false) {
-    const demoRatings = [3,5,3,5,5,3];
+    const demoRatings = [8,6,8,6,6,8];
     const rows = (sample ? short : topics).map((topic, i) => {
-      const self = sample ? String(demoRatings[i] ?? 5) : ratings[i].at(-1);
-      const peers = (peerSamples[full.indexOf(topic)] || []).filter(Number.isFinite).map(score => [1,3,5,7,10][score - 1]);
+      const self = sample ? String(demoRatings[i] ?? 6) : ratings[i].at(-1);
+      const peers = (peerSamples[full.indexOf(topic)] || []).filter(Number.isFinite).map(score => [10,8,6,4,1][score - 1]);
       const mean = peers.length >= 3 ? peers.reduce((sum, score) => sum + score, 0) / peers.length : null;
       const gap = mean !== null && self && self !== "unobserved" ? Number(self) - mean : null;
       const format = value => value.toFixed(1).replace(".", ",");
@@ -429,7 +434,7 @@
       </section>
       <h3>Perbandingan nilai</h3>
       <p class="hint">Tanda – berarti belum dinilai atau belum ada cukup masukan.</p>
-      <p class="hint">1 paling baik · 5 sesuai harapan · 10 perlu banyak perbaikan. Selisih = diri dikurangi rekan. Angka positif berarti rekan menilai Anda lebih baik daripada penilaian Anda sendiri.</p>
+      <p class="hint">1 perlu banyak perbaikan · 6 sesuai harapan · 10 nilai tertinggi. Selisih = diri dikurangi rekan. Angka positif berarti nilai diri lebih tinggi daripada rata-rata nilai rekan.</p>
       <table class="comparison"><thead><tr><th scope="col">Kriteria</th><th scope="col">Diri</th><th scope="col">Rekan</th><th scope="col">Selisih</th></tr></thead>
         <tbody>${rows.join("")}</tbody></table>
       <h3>${prompts[0]}</h3><p data-own-example></p>
@@ -445,7 +450,7 @@
           <dt>Ekspektasi peran</dt><dd>Rekonsiliasi dapat ditelusuri ke dokumen sumber dan diserahkan sesuai tenggat yang disepakati.</dd>
           <dt>Masukan rekan: 3 observasi yang dapat dinilai</dt><dd>Ketelitian dan serah terima disebut sebagai kekuatan. </dd>
           <dt>Bukti yang diperiksa Supervisor</dt><dd>Dua rekonsiliasi sampel memiliki referensi sumber dan catatan koreksi. Satu penyerahan tertunda saat data belum lengkap; risiko disampaikan sebelum tenggat.</dd>
-          <dt>Kreativitas · contoh perbandingan</dt><dd>Diri sendiri: 3 · Rekan: 5 (3 observasi). Daftar pengecualian memangkas pengecekan dari 40 ke 25 menit pada sampel yang sama tanpa mengurangi selisih yang ditemukan. Uji lagi pada periode lain sebelum diterapkan ke seluruh tim.</dd>
+          <dt>Kreativitas · contoh perbandingan</dt><dd>Diri sendiri: 8 · Rekan: 6 (3 observasi). Daftar pengecualian memangkas pengecekan dari 40 ke 25 menit pada sampel yang sama tanpa mengurangi selisih yang ditemukan. Uji lagi pada periode lain sebelum diterapkan ke seluruh tim.</dd>
           <dt>Contoh tindak lanjut</dt><dd>Pertahankan pemeriksaan silang. Sepakati batas waktu untuk eskalasi data yang belum diterima.</dd>
         </dl>
       </details>
@@ -573,7 +578,8 @@
     }
   });
 
-  if (new URLSearchParams(location.search).get("preview") === "personal") ownSummary(true);
+  if (mode === "supervisor") supervisorReview();
+  else if (new URLSearchParams(location.search).get("preview") === "personal") ownSummary(true);
   else start(false);
   }
 })();

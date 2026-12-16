@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { currentActor } from "@/lib/access";
-import { canManageAccess, parseFeaturePolicy, readFeatureSettings } from "@/lib/feature-access";
+import { canManageRestrictedReviews, parseFeaturePolicy, readFeatureSettings } from "@/lib/feature-access";
 
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie" };
 export async function GET(request: Request) {
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   const actor = await currentActor(request);
   if ("error" in actor) return NextResponse.json({ error: actor.error }, { status: actor.status, headers });
-  if (!canManageAccess(actor.profile.role)) return NextResponse.json({ error: "Only a Supervisor or Partner can change feature access." }, { status: 403, headers });
+  if (!canManageRestrictedReviews(actor.profile.role)) return NextResponse.json({ error: "Only a Supervisor or Partner can change feature access." }, { status: 403, headers });
   const body = await request.json().catch(() => null);
   let policy;
   try {

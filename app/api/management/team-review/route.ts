@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { currentActor } from "@/lib/access";
-import { canManageAccess, readFeatureSettings } from "@/lib/feature-access";
+import { canManageRestrictedReviews } from "@/lib/feature-access";
 import { validReviewTemplate } from "@/lib/team-review-template";
 
 const json = (body: unknown, status = 200) =>
@@ -11,8 +11,7 @@ async function handle(request: Request) {
   if ("error" in actor) return json({ error: actor.error }, actor.status);
   try {
     const { role } = actor.profile;
-    if (!canManageAccess(role) && (role !== "leader" ||
-      (await readFeatureSettings(actor.admin)).policy.leader.management.mode !== "enabled")) {
+    if (!canManageRestrictedReviews(role)) {
       return json({ error: "Akses pengaturan evaluasi tidak tersedia." }, 403);
     }
     const table = () => actor.admin.from("team_review_templates");

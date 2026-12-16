@@ -19,6 +19,9 @@ export function canReceiveStaffAccessNotifications(role: unknown) {
 export function canManageAccess(role: string | null | undefined) {
   return ["supervisor", "partner", "admin"].includes(String(role || "").toLowerCase());
 }
+export function canManageRestrictedReviews(role: string | null | undefined) {
+  return ["supervisor", "partner"].includes(String(role || "").toLowerCase());
+}
 export function accessTier(role: string | null | undefined): AccessTier {
   return role === "leader" ? "leader" : "associate";
 }

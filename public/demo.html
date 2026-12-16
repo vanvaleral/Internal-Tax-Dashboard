@@ -6963,7 +6963,7 @@
 
     function syncTeamReview(view) {
       let frame = view.querySelector(".team-review-frame");
-      if (!hasLeadershipAccess()) {
+      if (!window.WorkspaceFeatures.canManageRestrictedReviews()) {
         frame?.remove();
         if (state.managementTab === "review") state.managementTab = "overview";
         return;
@@ -7066,10 +7066,11 @@
                 <button class="${state.managementTab === "overview" ? "solid-btn" : "ghost-btn"}" data-management-tab="overview">KPI Overview</button>
                 <button class="${state.managementTab === "trends" ? "solid-btn" : "ghost-btn"}" data-management-tab="trends">Client Growth</button>
                 <button class="${state.managementTab === "portfolio" ? "solid-btn" : "ghost-btn"}" data-management-tab="portfolio">Portfolio Dashboard</button>
-                ${window.WorkspaceFeatures.manager() ? `<button class="${state.managementTab === "workload" ? "solid-btn" : "ghost-btn"}" data-management-tab="workload">PIC Access</button><button class="${state.managementTab === "features" ? "solid-btn" : "ghost-btn"}" data-management-tab="features">PIC Features</button>` : ""}
+                ${window.WorkspaceFeatures.manager() ? `<button class="${state.managementTab === "workload" ? "solid-btn" : "ghost-btn"}" data-management-tab="workload">PIC Access</button>` : ""}
+                ${window.WorkspaceFeatures.canManageRestrictedReviews() ? `<button class="${state.managementTab === "features" ? "solid-btn" : "ghost-btn"}" data-management-tab="features">PIC Features</button>` : ""}
                 ${window.WorkspaceFeatures.manager() ? `<button class="${showStructure ? "solid-btn" : "ghost-btn"}" data-management-tab="structure">Structure</button>` : ""}
                 ${window.WorkspaceFeatures.manager() ? `<button class="${state.managementTab === "activity" ? "solid-btn" : "ghost-btn"}" data-management-tab="activity">User Activity</button>` : ""}
-                ${hasLeadershipAccess() ? `<button class="${state.managementTab === "review" ? "solid-btn" : "ghost-btn"}" data-management-tab="review">Team Review</button>` : ""}
+                ${window.WorkspaceFeatures.canManageRestrictedReviews() ? `<button class="${state.managementTab === "review" ? "solid-btn" : "ghost-btn"}" data-management-tab="review">Team Review</button>` : ""}
                 <button class="${state.managementTab === "recognition" ? "solid-btn" : "ghost-btn"}" data-management-tab="recognition">Recognition</button>
                 <button class="${state.managementTab === "announcements" ? "solid-btn" : "ghost-btn"}" data-management-tab="announcements">Notifications</button>
               </div>
@@ -7142,7 +7143,7 @@
             <section class="panel"><div class="section-title"><div><h3>Regional Tax Office (KPP) Client Distribution</h3><p>Active portfolio by registered tax office region.</p></div></div><div class="compact-grid-4">${regionalCounts.map((row) => `<div class="detail-card"><div class="eyebrow">${row.region}</div><strong>${row.count} clients</strong><div class="subline">${clientGrowth.at(-1)?.active ? (row.count / clientGrowth.at(-1).active * 100).toFixed(1) : "0.0"}% share of portfolio</div></div>`).join("")}</div></section>
           ` : ``}
 
-          ${state.managementTab === "features" && window.WorkspaceFeatures.manager() ? window.WorkspaceFeatures.editor() : ""}
+          ${state.managementTab === "features" && window.WorkspaceFeatures.canManageRestrictedReviews() ? window.WorkspaceFeatures.editor() : ""}
           ${state.managementTab === "activity" && window.WorkspaceFeatures.manager() ? `
             <section class="panel" data-user-activity>
               <div class="section-title"><div><h3 id="user-activity-title">User Activity</h3>
@@ -12270,7 +12271,9 @@
       if (IS_CASES_FULLSCREEN) state.currentView = "cases-view";
       window.WorkspaceFeatures.setRole(state.role);
       state.currentView = window.WorkspaceFeatures.normalize(state.currentView);
-      if (state.managementTab === "report" || ["workload", "features", "structure", "activity"].includes(state.managementTab) && !window.WorkspaceFeatures.manager()) state.managementTab = "overview";
+      if (state.managementTab === "report" ||
+          ["workload", "structure", "activity"].includes(state.managementTab) && !window.WorkspaceFeatures.manager() ||
+          ["features", "review"].includes(state.managementTab) && !window.WorkspaceFeatures.canManageRestrictedReviews()) state.managementTab = "overview";
     }
 
     function normalizeMobileWorkspaceView() {
@@ -13814,7 +13817,7 @@
         return;
       }
       if (managementTabTrigger) {
-        if (managementTabTrigger.dataset.managementTab === "review" && !hasLeadershipAccess()) return;
+        if (["features", "review"].includes(managementTabTrigger.dataset.managementTab) && !window.WorkspaceFeatures.canManageRestrictedReviews()) return;
         if (["workload", "features", "structure", "activity"].includes(managementTabTrigger.getAttribute("data-management-tab")) && !window.WorkspaceFeatures.manager()) return;
         if (managementTabTrigger.getAttribute("data-management-tab") !== "workload") {
           latestStaffClaimCode = "";

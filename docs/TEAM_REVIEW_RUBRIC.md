@@ -2,8 +2,10 @@
 
 Management > Team Review loads the editor inline on first use. The dashboard
 keeps the editor mounted across tab switches to protect unsaved changes.
-Only supervisors, partners, admins and leaders with enabled Management access
-can read and save versions through /api/management/team-review. Local file
+Only supervisors and partners can open Team Review or read and save versions
+through /api/management/team-review. PIC Features lists this restriction and
+does not allow delegating it. “Telaah hasil (contoh)” opens the fictional
+supervisor review, not an approval queue for real staff submissions. Local file
 mode uses the built-in original template and cannot write to Supabase.
 The editor preview uses unsaved edits. The standalone preview is a baseline.
 
@@ -14,11 +16,11 @@ Keep prior versions; roll back by disabling the editor, not dropping history.
 No review cycle, notification or response is created. Future cycles should pin
 one template version before invitations go out and never follow later edits.
 
-New template saves use a 1–10 scale, with 1 strongest and 5 meeting expectations.
-Legacy template snapshots stay unchanged. Opening one in the editor maps the
-three existing anchors to 1, 5 and 10, and retains additional guidance at 3
-and 7 where present. Scores on different scales should not be averaged together.
-A 5 means meeting the expectations of the person's
+New template saves use a 1–10 scale, with 10 strongest and 6 meeting expectations.
+Legacy template snapshots stay unchanged. The editor reverses legacy scoring
+guidance once and labels new versions as higher-is-better. Scores across
+different scales or directions should not be averaged together.
+A 6 means meeting the expectations of the person's
 role; do not interpret it as a negative result. Items outside the reviewer's
 experience or the colleague's duties can be marked unobserved and are not scored.
 Examples should identify the situation, action and impact without exposing

@@ -66,7 +66,7 @@ test("management sheet previews unsaved edits and preserves them on conflict", a
     anchor().value = "Edited description";
     anchor().dispatchEvent(new w.Event("input"));
     click("#scores button:nth-child(10)");
-    assert.equal(anchor().value, template.criteria[0].anchors[2]);
+    assert.equal(anchor().value, template.criteria[0].anchors[0]);
     click("#scores button:first-child");
     assert.equal(anchor().value, "Edited description");
     const field = doc.querySelector<HTMLTextAreaElement>("tbody textarea")!;
@@ -76,6 +76,11 @@ test("management sheet previews unsaved edits and preserves them on conflict", a
     assert.match(doc.querySelector("#review-flow")!.textContent!, /<b>Baru<\/b>/);
     assert.equal(doc.querySelector("#review-flow b"), null);
     click("#return");
+    click("#review-results");
+    assert.match(doc.querySelector("#review-flow h2")!.textContent!, /Telaah hasil/);
+    assert.ok(doc.querySelector("#review-flow .review-evidence"));
+    click("#return");
+    assert.equal(doc.activeElement?.id, "review-results");
     click("#save"); await wait();
     assert.equal(doc.querySelector("#status")!.textContent, "Conflict");
     assert.equal(field.value, "<b>Baru</b>");
@@ -167,8 +172,8 @@ for (const count of [6, 18]) test(`preview with ${count} criteria preserves priv
     assert.match(doc.querySelector("h2")!.textContent!, /Ringkasan pribadi saya/);
     const rows = doc.querySelectorAll(".comparison tbody tr");
     assert.equal(rows.length, count);
-    assert.deepEqual([...rows[0].querySelectorAll("td")].map(td => td.textContent), ["–","3,7","–"]);
-    assert.deepEqual([...rows[count-1].querySelectorAll("td")].map(td => td.textContent), ["10","4,3","+5,7"]);
+    assert.deepEqual([...rows[0].querySelectorAll("td")].map(td => td.textContent), ["–","7,3","–"]);
+    assert.deepEqual([...rows[count-1].querySelectorAll("td")].map(td => td.textContent), ["10","6,7","+3,3"]);
     assert.equal(doc.querySelector("[data-own-example]")!.textContent, own.value);
     assert.doesNotMatch(doc.body.textContent!, /A sample note/);
   } finally { dom.window.close(); }

@@ -39,7 +39,7 @@ window.editTeamReview = async function(defaults, preview, toTen) {
   }
   try {
     const source = local ? { template:defaults, version:0 } : await request();
-    upgrade = source.template.scale.length === 5;
+    upgrade = source.template.scoreDirection !== "higher-is-better";
     draft = toTen(source.template);
     user = source.user;
     version = source.version;
@@ -49,7 +49,7 @@ window.editTeamReview = async function(defaults, preview, toTen) {
   $("title").oninput = () => { draft.title = $("title").value; changed(); };
   $("save").disabled = local || !upgrade;
   status(local ? "Mode lokal · Perubahan hanya untuk pratinjau." :
-    "Versi " + version + (upgrade ? " · Simpan versi baru untuk menerapkan skala 1–10." : ""));
+    "Versi " + version + (upgrade ? " · Simpan versi baru untuk menjadikan 10 nilai tertinggi." : ""));
   function button(name, fn, title = name) {
     const b = document.createElement("button");
     b.type = "button";
@@ -84,8 +84,8 @@ window.editTeamReview = async function(defaults, preview, toTen) {
     }));
     document.querySelector(".sheet").dataset.tab = tab;
     $("add").hidden = fixed;
-    $("help").textContent = criteria ? "Centang Ringkas untuk menyertakan kriteria dalam kedua versi. Isi panduan untuk nilai 1, 5, dan 10; nilai lain opsional." :
-      tab === "scale" ? "Urutan tetap: 1 terbaik, 5 sesuai harapan, 10 perlu banyak perbaikan." :
+    $("help").textContent = criteria ? "Centang Ringkas untuk menyertakan kriteria dalam kedua versi. Isi panduan untuk nilai 1, 6, dan 10; nilai lain opsional." :
+      tab === "scale" ? "Urutan tetap: 1 perlu banyak perbaikan, 6 sesuai harapan, 10 nilai tertinggi." :
       fixed ? "Tiga pertanyaan pertama berlaku untuk setiap orang, dua terakhir untuk tim." : "Pilih maksimal tiga rekan per kategori.";
     const table = document.querySelector(".sheet table");
     table.replaceChildren();
@@ -143,14 +143,14 @@ window.editTeamReview = async function(defaults, preview, toTen) {
     for (const row of copy.criteria) row.anchors = row.anchors.map(value => value.trim());
     for (const key of Object.keys(tabs)) {
       const missing = copy[key].findIndex(row => {
-        const fields = typeof row === "string" ? [row] : row.anchors ? [row.title,row.question,row.anchors[0],row.anchors[4],row.anchors[9]] : [row.title,row.prompt,row.example];
+        const fields = typeof row === "string" ? [row] : row.anchors ? [row.title,row.question,row.anchors[0],row.anchors[5],row.anchors[9]] : [row.title,row.prompt,row.example];
         return fields.some(value => !value.trim());
       });
       if (missing >= 0) {
         tab = key;
         if (key === "criteria") {
           const row = copy.criteria[missing];
-          const gap = [0,4,9].find(i => !row.anchors[i]);
+          const gap = [0,5,9].find(i => !row.anchors[i]);
           if (gap !== undefined && row.title.trim() && row.question.trim()) score = gap;
         }
         draw();
@@ -161,16 +161,21 @@ window.editTeamReview = async function(defaults, preview, toTen) {
     }
     return copy;
   }
-  $("preview").onclick = () => {
-    const template = collect();
-    if (!template) return;
+  function showPreview(template, mode) {
     $("editor").hidden = true; $("viewer").hidden = false;
     const host = $("review-flow");
     host.replaceWith(host.cloneNode(false));
-    preview(template); $("return").focus();
+    preview(template, mode);
+    $("return").focus();
+  }
+  $("preview").onclick = () => {
+    const template = collect();
+    if (template) showPreview(template);
   };
+  $("review-results").onclick = () => showPreview(defaults, "supervisor");
   $("return").onclick = () => {
-    $("viewer").hidden = true; $("editor").hidden = false; $("preview").focus();
+    $("viewer").hidden = true; $("editor").hidden = false;
+    ($("review-flow").dataset.view === "supervisor" ? $("review-results") : $("preview")).focus();
   };
   $("save").onclick = async () => {
     const template = collect();

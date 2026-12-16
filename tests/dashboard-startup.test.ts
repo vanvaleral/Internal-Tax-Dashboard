@@ -45,7 +45,7 @@ async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Re
 }
 
 test("Team Review loads inline only on demand and survives Management tab switches", async () => {
-  const d = await openDashboard("dashboard-view", "monthly", { managementTab: "overview" });
+  const d = await openDashboard("dashboard-view", "monthly", { managementTab: "overview" }, false, "partner");
   try {
     const doc = d.w.document;
     const select = (name: string) => doc.querySelector('[data-management-tab="' + name + '"]').click();
@@ -57,6 +57,7 @@ test("Team Review loads inline only on demand and survives Management tab switch
     assert.equal(doc.getElementById("workspace-breadcrumb").textContent, "Management / Team Review");
     select("features");
     assert.equal(editor.hidden, true);
+    assert.match(doc.querySelector(".feature-access-editor").textContent, /Supervisor and Partner only/);
     select("review");
     assert.equal(doc.querySelector(".team-review-frame"), editor);
     assert.equal(editor.hidden, false);
@@ -110,15 +111,18 @@ test("PIC Features retains unsaved rule/message edits across tabs and saves thro
   } finally { d.dom.window.close(); }
 });
 
-test("Associates and Leaders with Management access cannot open PIC Features via saved or forged tab navigation", async () => {
-  for (const role of ["staff", "leader"]) {
+test("Non-Supervisors and non-Partners cannot open PIC Features or Team Review", async () => {
+  for (const role of ["staff", "leader", "admin"]) {
     const d = await openDashboard("dashboard-view", "monthly", { managementTab: "features" }, false, role);
     try {
       const doc = d.w.document;
       assert.equal(doc.querySelector('[data-management-tab="features"]'), null);
+      assert.equal(doc.querySelector('[data-management-tab="review"]'), null);
       assert.equal(doc.querySelector(".feature-access-editor"), null);
       assert.equal(doc.getElementById("workspace-breadcrumb").textContent, "Management / KPI Overview");
       const forged = doc.createElement("button"); forged.dataset.managementTab = "features"; doc.body.append(forged); forged.click();
+      forged.dataset.managementTab = "review"; forged.click();
+      assert.equal(doc.querySelector(".team-review-frame"), null);
       assert.equal(doc.querySelector(".feature-access-editor"), null);
       assert.equal(doc.getElementById("workspace-breadcrumb").textContent, "Management / KPI Overview");
       assert.equal(d.featureWrites.length, 0); assert.deepEqual(d.warnings, []);
