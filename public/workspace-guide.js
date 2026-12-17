@@ -81,11 +81,13 @@
   const copy = element("p",{id:"workspace-guide-copy"});
   const controls = element("div",{class:"workspace-guide-actions"});
   const close = button("Tutup"), back = button("Kembali"), next = button("Lanjut","solid-btn");
-  const practice = button("Latihan contoh");
+  const practice = button("Panduan bergambar");
   close.setAttribute("popovertarget",panel.id);
   close.setAttribute("popovertargetaction","hide");
   controls.append(close,practice,back,next);
-  panel.append(progress,heading,copy,controls);
+  const audio = element("div",{class:"workspace-guide-audio"});
+  const narration = window.WorkspaceGuideAudio?.attach(audio,() => heading.textContent + ". " + copy.textContent);
+  panel.append(progress,heading,copy,audio,controls);
   document.body.append(launch,shade,panel);
 
   let context = {}, opened = false, steps = [], index = 0, target = null, pending = 0;
@@ -143,6 +145,7 @@
   }
   const changes = new MutationObserver(queuePlacement);
   function showStep() {
+    narration?.reset();
     const [selector,title,message] = steps[index];
     progress.textContent = "LANGKAH " + (index + 1) + " DARI " + steps.length;
     heading.textContent = title;
@@ -152,9 +155,11 @@
     find(selector)?.scrollIntoView({block:"nearest",inline:"nearest"});
     place();
     heading.focus({preventScroll:true});
+    narration?.play();
   }
   function stop(restore = true) {
     if (!opened) return;
+    narration?.reset();
     opened = false;
     changes.disconnect();
     if (pending) { cancelAnimationFrame(pending); pending = 0; }
@@ -212,6 +217,7 @@
   window.WorkspaceGuide = {
     update(nextContext) {
       context = nextContext;
+      window.WorkspaceGuideAudio?.setUser(context.userId);
       const key = guides[context.view + ":" + context.topic] ? context.view + ":" + context.topic : context.view;
       const nextStorage = "tax-dashboard:guide-v1:" + context.userId;
       if (storageKey !== nextStorage) { storageKey = nextStorage; visited = seen(); stop(false); }

@@ -27,6 +27,7 @@ const PUBLIC_UI_ASSETS = new Set([
   "/workspace-sync.js",
   "/workspace-modals.js",
   "/workspace-guide.js",
+  "/workspace-guide-audio.js",
   "/workspace-guide.css",
   "/workspace-practice.js",
   "/workspace-navigation.js",

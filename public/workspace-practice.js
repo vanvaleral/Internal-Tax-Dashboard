@@ -1,198 +1,150 @@
-/* Practice lessons are local simulations. Never attach network or persistence here. */
+/* Read-only, annotated illustrations of dashboard controls. */
 (() => {
   "use strict";
-  const fictionalClient = "PT Contoh Latihan";
-  const progress = (state,text) => state.timeline.push(text);
-  const cases = {
-    title:"Kasus: dari surat sampai ditutup", evidence:"Lini masa kasus",
-    steps:[
-      ["Tambah Himbauan","Pilih Himbauan, lalu isi wajib pajak dan informasi surat sesuai dokumen. Pastikan tanggal dan nomor surat tidak tertukar.",
-        [["client","Wajib pajak",fictionalClient],["letter","Nomor surat","LATIHAN/SP2DK/001"],["date","Tanggal surat","2026-12-01","date"],["received","Tanggal diterima","2026-12-03","date"]],
-        "Simpan kasus contoh",(s,f) => { s.record = f.client; s.stage = "Dalam proses"; progress(s,"Himbauan dicatat: " + f.letter + ". Diterima " + f.received + "."); }],
-      ["Catat tindak lanjut","Buka rincian dari nomor baris, lalu gunakan bagian Progres. Tulis apa yang sudah dilakukan dan tindakan berikutnya.",
-        [["note","Catatan tindak lanjut","Kertas kerja direkonsiliasi. Minta konfirmasi dua transaksi dari klien."]],
-        "Tambah tindak lanjut",(s,f) => progress(s,f.note)],
-      ["Catat BA dan kewajiban","Gunakan BA yang diterima dari AR untuk mencatat hasil pembahasan dan setiap jenis pajak yang harus dibayar. Menutup pembahasan belum berarti kasus selesai.",
-        [["ba","Nomor BA","LATIHAN/BA/001"],["tax","Jenis pajak","PPh Pasal 29"],["due","Jumlah terutang (Rp)","1000000","amount"]],
-        "Catat BA",(s,f) => { s.balance = Number(f.due); s.stage = "Menunggu pembayaran"; progress(s,f.ba + " · " + f.tax + " · " + rupiah(s.balance) + " terutang."); }],
-      ["Catat dan verifikasi pembayaran","Buka Pembayaran & Angsuran. Jika klien membayar bertahap, catat sesuai jadwal. Dalam latihan ini, pembayaran dilakukan sekaligus. Hanya bukti yang sudah diverifikasi mengurangi saldo.",
-        [["proof","Nomor bukti pembayaran","LATIHAN/BAYAR/001"]],
-        "Verifikasi pelunasan contoh",(s,f) => { s.balance = 0; s.stage = "Pembetulan SPT diperlukan"; progress(s,"Pembayaran diverifikasi: " + f.proof + ". Sisa kewajiban Rp0."); }],
-      ["Catat pembetulan SPT","Untuk kasus ini, pembetulan SPT diperlukan. Setelah pembayaran diverifikasi, catat nomor bukti penyampaian SPT pembetulan.",
-        [["receipt","Nomor bukti penyampaian","LATIHAN/BPE/001"]],
-        "Catat pembetulan",(s,f) => { s.stage = "Menunggu SP3P2DK"; progress(s,"SPT pembetulan disampaikan: " + f.receipt + "."); }],
-      ["Tutup kasus","Masukkan nomor dan tanggal SP3P2DK setelah diterbitkan AR. Jangan tutup kasus hanya karena BA sudah dicatat.",
-        [["closing","Nomor SP3P2DK","LATIHAN/SP3P2DK/001"],["closedOn","Tanggal SP3P2DK","2026-12-16","date"]],
-        "Tutup kasus contoh",(s,f) => { s.stage = "Ditutup"; progress(s,"Kasus ditutup: " + f.closing + " (" + f.closedOn + ")."); }]
-    ]
+  const guides = {
+    "cases-view":["Kasus Himbauan: dari surat sampai ditutup",[
+      ["Tambah Himbauan","Kasus › Himbauan",[
+        ["Add Case","Buka editor kasus. Di ponsel tombol ini bisa tampil sebagai +."],
+        ["Wajib Pajak · No Surat · Tgl Surat · Tgl Terima","Pilih wajib pajak, lalu salin nomor surat dan kedua tanggal dari dokumen sumber. Periksa PIC yang tampil."],
+        ["Simpan","Simpan baris kasus yang baru dibuat sebelum menambah tindak lanjut."]
+      ],"Kasus muncul di tabel Himbauan. Pastikan nomor surat dan wajib pajaknya benar."],
+      ["Buka lini masa dan catat tindak lanjut","Kasus › Himbauan › Progres",[
+        ["Nomor baris ›","Buka rincian pada baris kasus yang baru dibuat."],
+        ["Add a follow-up","Tulis apa yang dikerjakan, hasilnya, dan tindakan berikutnya. Contoh: Kertas kerja direkonsiliasi; minta konfirmasi dua transaksi."],
+        ["Save update","Simpan catatan tindak lanjut."]
+      ],"Catatan baru muncul di lini masa kasus."],
+      ["Catat hasil BA","Progres › Record BA & close discussion",[
+        ["Record BA & close discussion","Buka setelah menerima Berita Acara (BA) dari Account Representative (AR)."],
+        ["Nomor dan tanggal BA · Jenis pajak · Masa · Jumlah","Masukkan hasil pembahasan. Tambahkan satu baris per kewajiban dan periksa totalnya."],
+        ["Simpan hasil BA","Setelah disimpan, kewajiban muncul di Pembayaran & Angsuran."]
+      ],"Pembahasan ditutup, tetapi kasus belum selesai."],
+      ["Catat pembayaran dan periksa sisa","Payments & Instalments",[
+        ["Set instalments","Jika dibayar bertahap, atur jadwal dan jumlah tiap angsuran."],
+        ["Record payment","Catat pembayaran sesuai angsuran dan masukkan nomor bukti."],
+        ["Verify receipt","Periksa dan verifikasi bukti. Catatan pembayaran saja tidak mengurangi saldo."]
+      ],"Sisa kewajiban nol setelah semua pembayaran yang diperlukan diverifikasi."],
+      ["Catat SPT pembetulan","Tax Execution",[
+        ["Record revised SPT","Untuk kewajiban yang perlu pembetulan, buka tindakan ini setelah pelunasan."],
+        ["Nomor dan tanggal bukti penyampaian","Ambil dari bukti penyampaian SPT pembetulan yang benar, lalu simpan."]
+      ],"Bukti penyampaian terlihat pada kewajiban terkait."],
+      ["Tutup Himbauan dengan SP3P2DK","Tax Execution › Penutupan",[
+        ["Record SP3P2DK & close case","Setelah pembayaran dan pembetulan yang diwajibkan selesai, tunggu SP3P2DK dari AR."],
+        ["Nomor dan tanggal SP3P2DK","Masukkan sesuai dokumen, periksa kembali, lalu simpan penutupan."]
+      ],"Status berubah menjadi Ditutup. Untuk Pemeriksaan, penutupan mengikuti alur SPHP, bukan SP3P2DK."]
+    ]],
+    "my-work-view":["Tugas Saya: buat, jadwalkan, dan tautkan",[
+      ["Buat tugas baru","Tugas Saya › Saat Ini",[["Add a task. Press Enter","Ketik judul yang menjelaskan hasil kerja, misalnya Rekonsiliasi dokumen SP2DK, lalu tekan Enter."]],"Tugas muncul dalam daftar aktif."],
+      ["Tambahkan subtugas","Rincian tugas",[["Judul tugas","Pilih judul untuk membuka panel rincian."],["Add step","Ketik langkah, misalnya Cocokkan dokumen dengan kertas kerja, lalu tekan Enter."]],"Subtugas tampil dengan lingkaran yang belum dicentang."],
+      ["Atur pengingat","Rincian tugas › Remind me",[["Remind me","Buka pemilih pengingat, pilih tanggal dan jam, lalu simpan."],["Add due date","Gunakan ini hanya bila Anda juga ingin mencatat tenggat. Tenggat berbeda dari pengingat."]],"Jadwal pengingat terlihat di panel rincian."],
+      ["Tautkan ke kasus yang benar","Rincian tugas › Linked to",[["Linked to","Pilih kasus berdasarkan nama wajib pajak dan nomor surat. Periksa keduanya jika klien punya beberapa kasus."]],"Nama kasus tampil di rincian tugas. Menautkan tugas tidak menutup kasus."],
+      ["Selesaikan dan lihat dampaknya","Tugas Saya → Kasus › Progres",[["Lingkaran subtugas","Centang hanya jika langkah selesai. Centang tugas utama saat seluruh tugas selesai."],["Nomor baris kasus › Lini masa","Buka kasus terkait untuk melihat entri dari pengerjaan yang ditautkan."]],"Penyelesaian tugas muncul di lini masa; status penutupan kasus tetap dikelola di Kasus."]
+    ]],
+    "matrix-view":["Pekerjaan Bulanan",[
+      ["Pilih masa pajak","Pekerjaan Rutin › Monthly Compliance",[["Masa pajak","Pastikan bulan dan tahun sesuai bukti pekerjaan."]],"Periode yang benar muncul di lembar."],
+      ["Perbarui kewajiban","Antrean aktif",[["Baris klien","Pilih klien serta jenis pajak. Perbarui progres setelah mencocokkan dokumen."]],"Periksa status pada periode yang sama."]
+    ]],
+    "matrix-view:annual":["Pekerjaan Tahunan",[
+      ["Pilih lembar yang tepat","Pekerjaan Rutin › Annual Compliance",[["Accounting Team / Tax Team","Pilih tim, lalu pilih tahun pajak."]],"Lembar dan tahun sesuai dengan pekerjaan."],
+      ["Perbarui kemajuan","Lembar tahunan",[["Admin Teknis · Data · Penyusunan","Di Akuntansi, tandai progres sesuai jenis dan bulan."],["Dokumen · Persiapan · Pelaporan dan Pembayaran","Di Pajak, perbarui tahapan untuk subjek SPT yang benar."]],"Periksa kembali status dan bukti sebelum menandai selesai."]
+    ]],
+    "client-management-view":["Klien: cari sebelum menambah",[
+      ["Cek daftar klien","Klien › Klien Aktif",[["Cari klien","Cari nama, kode, atau NPWP untuk menghindari duplikasi. Periksa kategori lain jika belum ketemu."]],"Pastikan tidak ada catatan yang sudah cocok."],
+      ["Isi data klien","Klien › New Client",[["+ New Client","Isi identitas dan tanggal mulai perikatan, lalu simpan setelah diperiksa."]],"Verifikasi klien tampil di kategori yang tepat."]
+    ]],
+    "dashboard-view":["Manajemen: tinjau pekerjaan tim",[
+      ["Buka ikhtisar","Manajemen › KPI Overview",[["KPI Overview","Periksa periode dan indikator utama sebelum menyimpulkan kemajuan."]],"Bandingkan data pada periode yang sama."],
+      ["Tentukan tindak lanjut","Manajemen › Laporan bulanan",[["Laporan bulanan","Telaah pekerjaan yang belum selesai dan kegiatan PIC sebelum membuat tindak lanjut."]],"Pisahkan pekerjaan yang menunggu klien dari pekerjaan yang harus dikejar tim."]
+    ]],
+    "dashboard-view:review":["Evaluasi Tim",[
+      ["Simpan versi","Manajemen › Team Review",[["Simpan versi","Periksa pertanyaan dan panduan nilai sebelum menyimpan. Siklus lama tetap memakai versi sebelumnya."]],"Versi baru tampil di editor."],
+      ["Jalankan uji coba","Kelola evaluasi",[["Buat test pribadi","Uji dengan akun sendiri sebelum membuka evaluasi untuk tim. Setelah menutup siklus, simpan telaah sebelum merilis."]],"Periksa undangan dan ringkasan pribadi melalui Notifikasi."]
+    ]],
+    "allocation-view":["Alokasi PIC",[
+      ["Periksa tahun dan saringan","Alokasi",[["Allocation year","Pilih tahun alokasi yang ingin diperbarui."],["Filter by Next PIC","Centang hanya jika ingin menyaring PIC usulan, bukan PIC saat ini."]],"Tahun dan cakupan klien terlihat benar."],
+      ["Tinjau perubahan","Alokasi › Usulan",[["Next PIC","Pilih PIC berikutnya. Tinjau simulasi jumlah klien sebelum menyimpan."],["Apply PIC Update","Terapkan hanya setelah usulan disetujui."]],"Periksa PIC yang tersimpan untuk tahun tersebut."]
+    ]],
+    "profile-view":["Profil dan cakupan kerja",[
+      ["Periksa klien Anda","Profil › Client List",[["Client List","Buka daftar klien dalam cakupan Anda. Gunakan pencarian untuk memeriksa penugasan."]],"Pastikan data yang dimaksud sesuai dengan klien yang dicari."],
+      ["Buka notifikasi lama","Profil › Notification History",[["Notification History","Buka kembali pemberitahuan yang sudah dibaca dan gunakan tombol tindakannya bila masih diperlukan."]],"Pemberitahuan lama dapat dibuka tanpa menunggu notifikasi baru."]
+    ]],
+    "announcement-view":["Notifikasi",[
+      ["Baca pemberitahuan","Pusat Notifikasi",[["Kartu notifikasi","Baca judul dan tindakan. Undangan evaluasi akan membuka kuesioner di dalam dashboard."]],"Pemberitahuan ditandai dibaca setelah dibuka."],
+      ["Temukan kembali pemberitahuan","Pusat Notifikasi › History",[["History","Buka riwayat jika Anda perlu mencari undangan atau hasil evaluasi yang sudah dibaca."]],"Gunakan tombol tindakan pada pemberitahuan yang tepat."]
+    ]],
+    "client-view":["Ringkasan Klien",[
+      ["Verifikasi klien","Ringkasan Klien",[["Identitas dan PIC","Cocokkan nama, kode, dan penanggung jawab sebelum membaca riwayat pekerjaan."]],"Pastikan Anda membuka klien yang benar."],
+      ["Telusuri pekerjaan","Ringkasan Klien › Pekerjaan terkait",[["Daftar pekerjaan","Periksa pekerjaan bulanan, tahunan, atau kasus yang masih membutuhkan tindak lanjut."]],"Gunakan modul terkait untuk mencatat pembaruan."]
+    ]]
   };
-  const work = {
-    title:"Tugas Saya: dari tugas ke lini masa kasus", record:fictionalClient, evidence:"Lini masa kasus terkait",
-    steps:[
-      ["Buat tugas","Ketik judul tugas pada kolom tambah tugas dan tekan Enter. Gunakan judul yang menjelaskan hasil yang akan diselesaikan.",
-        [["task","Judul tugas","Rekonsiliasi dokumen SP2DK"]],
-        "Tambah tugas",(s,f) => { s.task = f.task; s.stage = "Tugas aktif"; }],
-      ["Tambah subtugas","Buka rincian tugas, pilih Tambah langkah, ketik langkahnya, lalu tekan Enter. Langkah belum selesai hanya karena sudah ditambahkan.",
-        [["subtask","Judul subtugas","Cocokkan dokumen dengan kertas kerja"]],
-        "Tambah subtugas",(s,f) => { s.subtask = f.subtask; }],
-      ["Atur pengingat","Pilih Ingatkan saya dan isi tanggal serta jam. Pengingat berbeda dari tenggat. Latihan tidak mengirim notifikasi atau menjadwalkan pengingat asli.",
-        [["reminder","Tanggal dan jam contoh","2026-12-18T09:00","datetime-local"]],
-        "Simpan pengingat contoh",(s,f) => { s.reminder = f.reminder.replace("T"," · "); }],
-      ["Tautkan ke kasus","Di rincian tugas, pilih kasus yang sesuai pada kolom Tertaut ke. Periksa nama wajib pajak dan nomor surat. Menautkan tugas tidak mengubah status kasus menjadi selesai.",
-        [["case","Kasus tujuan","Himbauan · " + fictionalClient + " · LATIHAN/SP2DK/001","choice"]],
-        "Tautkan tugas",(s,f) => { s.link = f.case; }],
-      ["Selesaikan subtugas","Centang lingkaran di samping langkah yang sudah dikerjakan. Karena tugas ini ditautkan, penyelesaian langkah terlihat sebagai progres di lini masa kasus.",
-        [],"Centang subtugas",(s) => { s.subtaskDone = true; progress(s,"Subtugas selesai · " + s.subtask); }],
-      ["Selesaikan tugas utama","Centang tugas utama setelah seluruh pekerjaannya selesai. Lihat entri baru di lini masa kasus. Kasus sendiri tetap terbuka sampai tahapan penutupannya selesai.",
-        [],"Selesaikan tugas utama",(s) => { s.stage = "Tugas selesai · Kasus tetap terbuka"; progress(s,"Tugas selesai · " + s.task); }]
-    ]
-  };
-  const simple = (title, steps) => ({title,evidence:"Hasil latihan",steps:steps.map(([label,hint,fields,action,result]) =>
-    [label,hint,fields,action,(s,f) => { s.stage = label; progress(s,typeof result === "function" ? result(f) : result); }])});
-  const lessons = {
-    "cases-view":cases,
-    "my-work-view":work,
-    "matrix-view":simple("Pekerjaan Bulanan: perbarui satu kewajiban",[
-      ["Pilih masa pajak","Periksa masa dan tahun pajak sebelum membuka lembar klien.",[["month","Masa pajak","November 2026","choice"]],"Buka periode",f => f.month + " dibuka."],
-      ["Perbarui kewajiban","Cocokkan klien dan kewajiban dengan bukti pekerjaan sebelum mencatat progres.",[["tax","Kewajiban contoh","PPh 21","choice"]],"Catat progres",f => f.tax + " dicatat untuk klien contoh. Periode lain tidak berubah."]
-    ]),
-    "matrix-view:annual":simple("Pekerjaan Tahunan: perbarui progres akuntansi",[
-      ["Pilih tahun pajak","Periksa tahun pajak dan tim sebelum membuka lembar tahunan.",[["year","Tahun pajak contoh","2025","choice"]],"Buka lembar",f => "Lembar Akuntansi " + f.year + " dibuka."],
-      ["Catat data yang diterima","Tandai data bulan yang sudah diterima. Penandaan ini tidak otomatis berarti laporan selesai disusun.",[["month","Bulan diterima","Januari","choice"]],"Tandai data diterima",f => "Data " + f.month + " diterima. Penyusunan tidak berubah."]
-    ]),
-    "client-management-view":simple("Klien: cari sebelum menambah",[
-      ["Periksa daftar klien","Cari nama atau kode untuk menghindari duplikasi.",[["find","Nama atau kode contoh","PT Contoh Baru"]],"Cari klien contoh","Tidak ada klien yang cocok dalam data latihan."],
-      ["Isi data klien","Buka tambah klien. Periksa identitas dan tanggal mulai perikatan sebelum menyimpan.",[["name","Nama klien","PT Contoh Baru"],["date","Tanggal mulai perikatan","2026-12-01","date"]],"Simpan klien contoh",f => f.name + " muncul di daftar klien contoh."]
-    ]),
-    "dashboard-view":simple("Manajemen: tinjau pekerjaan tim",[
-      ["Pilih periode laporan","Gunakan periode yang sama saat membandingkan progres dan kegiatan PIC.",[["period","Periode contoh","November 2026","choice"]],"Tampilkan ringkasan","KPI contoh: 3 pekerjaan terbuka, 1 perlu tindak lanjut."],
-      ["Tentukan tindak lanjut","Periksa hambatan yang belum dijawab sebelum meminta pembaruan kepada PIC.",[["note","Catatan tindak lanjut contoh","Konfirmasi dokumen yang belum diterima."]],"Catat tindak lanjut",f => f.note]
-    ]),
-    "dashboard-view:review":simple("Evaluasi Tim: siapkan siklus test",[
-      ["Pilih versi kuesioner","Pertanyaan yang disimpan menjadi versi baru. Siklus yang sudah dibuka tetap memakai versi sebelumnya.",[["version","Versi kuesioner contoh","Versi latihan","choice"]],"Pilih versi","Versi latihan dipilih."],
-      ["Buat test pribadi","Test pribadi hanya bisa diisi oleh pembuat. Jangan pilih evaluasi tim untuk mencoba pertama kali.",[["title","Nama test","Evaluasi latihan"]],"Buat test contoh",f => f.title + " siap diisi. Tidak ada pemberitahuan asli yang dikirim."]
-    ]),
-    "allocation-view":simple("Alokasi PIC: bedakan usulan dan perubahan",[
-      ["Pilih tahun alokasi","Pastikan tahun alokasi sesuai sebelum membuat usulan.",[["year","Tahun contoh","2027","choice"]],"Buka alokasi","PIC saat ini tetap tercatat."],
-      ["Siapkan dan periksa usulan","Pilih PIC berikutnya. Periksa perubahan sebelum menekan Terapkan perubahan PIC dalam aplikasi asli.",[["pic","PIC berikutnya","PIC Latihan B","choice"]],"Tinjau usulan",f => f.pic + " masuk usulan. Belum diterapkan."]
-    ]),
-    "profile-view":simple("Profil: lihat klien dalam cakupan Anda",[
-      ["Buka daftar klien","Di Profil, buka Daftar Klien untuk melihat klien dalam cakupan Anda.",[],"Buka daftar contoh","Daftar klien aktif contoh tersedia."],
-      ["Cari klien","Cari berdasarkan nama untuk memeriksa penugasan yang tampil.",[["client","Nama contoh",fictionalClient]],"Cari",f => f.client + " ditemukan dalam data latihan."]
-    ]),
-    "announcement-view":simple("Notifikasi: dari pemberitahuan ke tindakan",[
-      ["Baca pemberitahuan","Periksa judul dan tindakan yang diminta sebelum membuka rincian.",[],"Buka undangan contoh","Undangan contoh dibuka dan ditandai dibaca."],
-      ["Temukan kembali pemberitahuan","Pemberitahuan yang sudah dibaca dapat dibuka kembali dari Riwayat Notifikasi.",[],"Buka riwayat contoh","Undangan contoh tampil dalam riwayat pemberitahuan."]
-    ]),
-    "client-view":simple("Ringkasan Klien: periksa identitas dan pekerjaan",[
-      ["Periksa identitas","Pastikan nama dan kode klien sesuai sebelum memeriksa pekerjaan.",[["client","Klien contoh",fictionalClient,"choice"]],"Pilih klien",f => f.client + " dipilih."],
-      ["Periksa pekerjaan terkait","Gunakan status dan riwayat pekerjaan untuk menentukan apa yang masih perlu ditindaklanjuti.",[],"Lihat ringkasan contoh","Contoh: satu kewajiban bulanan selesai dan satu kasus masih terbuka."]
-    ])
-  };
-  const rupiah = value => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(value);
-  const getLesson = (view,topic) => lessons[view + ":" + topic] || lessons[view];
+
+  const getGuide = (view,topic) => guides[view + ":" + topic] || guides[view];
   let dialog;
 
-  function el(tag,label = "",parent) {
+  function el(tag,label,parent) {
     const node = document.createElement(tag);
     if (label) node.textContent = label;
-    parent?.append(node);
-    return node;
-  }
-  function button(label,parent,action) {
-    const node = el("button",label,parent);
-    node.type = "button"; node.className = "ghost-btn"; node.onclick = action;
+    parent.append(node);
     return node;
   }
 
   function open(view,topic,returnTo) {
-    const lesson = getLesson(view,topic);
-    if (!lesson || dialog?.open) return;
-    let step, state;
+    const guide = getGuide(view,topic);
+    if (!guide || dialog) return;
+    const [title,slides] = guide;
+    let index = 0;
+    let narration;
     dialog = el("dialog","",document.body);
     dialog.className = "workspace-practice";
     dialog.lang = "id";
     dialog.setAttribute("aria-labelledby","practice-title");
     const header = el("header","",dialog);
-    const intro = el("div","",header);
-    el("p","MODE LATIHAN",intro).className = "workspace-guide-progress";
-    el("h2",lesson.title,intro).id = "practice-title";
-    button("Tutup latihan",header,finish);
-    const workspace = el("div","",dialog); workspace.className = "practice-workspace";
-    const formSide = el("section","",workspace);
-    const evidence = el("section","",workspace); evidence.className = "practice-evidence";
-    evidence.setAttribute("aria-live","polite");
-    const cleanup = () => { dialog?.remove(); dialog = null; returnTo?.focus(); };
+    el("h2",title,header).id = "practice-title";
     function finish() {
-      if (typeof dialog.close === "function") dialog.close(); else cleanup();
+      if (typeof dialog.close === "function") dialog.close();
+      else cleanup();
     }
+    function cleanup() { narration?.reset(); dialog?.remove(); dialog = null; returnTo?.focus(); }
+    function control(label,parent,action,primary = false) {
+      const button = el("button",label,parent);
+      button.type = "button"; button.className = primary ? "solid-btn" : "ghost-btn";
+      button.onclick = action; return button;
+    }
+    control("Tutup",header,finish);
     dialog.addEventListener("close",cleanup,{once:true});
-    function reset() {
-      step = 0;
-      state = {record:lesson.record || "",stage:"Belum dimulai",timeline:[]};
-      draw();
-    }
-
+    const body = el("section","",dialog);
+    body.className = "practice-workspace";
     function draw() {
-      formSide.replaceChildren();
-      evidence.replaceChildren();
-      const done = step === lesson.steps.length;
-      el("p",done ? "LATIHAN SELESAI" : "LANGKAH " + (step + 1) + " DARI " + lesson.steps.length,formSide).className = "workspace-guide-progress";
-      const heading = el("h3",done ? "Anda sudah menyelesaikan latihan" : lesson.steps[step][0],formSide);
-      heading.tabIndex = -1;
-      el("p","Data fiktif. Tidak ada perubahan, pengingat, atau notifikasi yang dikirim ke sistem.",formSide).className = "practice-note";
-      if (done) {
-        button("Ulangi latihan",formSide,reset);
-        button("Kembali ke dashboard",formSide,finish);
-      } else {
-        const [,hint,fields,action,apply] = lesson.steps[step];
-        el("p",hint,formSide);
-        const form = el("form","",formSide);
-        for (const [name,label,value,kind] of fields) {
-          const wrapper = el("label",label,form);
-          const input = el(kind === "choice" ? "select" : "input","",wrapper);
-          input.name = name; input.required = true;
-          if (kind === "choice") el("option",value,input).value = value;
-          else { input.type = kind === "amount" ? "number" : kind || "text"; input.maxLength = 180; }
-          if (kind === "amount") input.min = "1";
-          input.value = state.values?.[name] ?? value;
-        }
-        const submit = el("button",action,form);
-        submit.type = "submit"; submit.className = "solid-btn";
-        form.onsubmit = event => {
-          event.preventDefault();
-          if (!form.reportValidity()) return;
-          state.values ||= {};
-          const values = Object.fromEntries([...new FormData(form)].map(([name,value]) => [name,String(value).trim()]));
-          for (const input of form.elements) if (input.name && !values[input.name]) {
-            input.focus();
-            el("p","Lengkapi kolom sebelum melanjutkan.",form).setAttribute("role","alert");
-            return;
-          }
-          Object.assign(state.values,values);
-          apply(state,values);
-          step++; draw();
-        };
+      narration?.reset();
+      body.replaceChildren();
+      const [heading,path,controls,confirmation] = slides[index];
+      el("p","LANGKAH " + (index + 1) + " DARI " + slides.length,body).className = "workspace-guide-progress";
+      const headline = el("h3",heading,body);
+      headline.tabIndex = -1;
+      const figure = el("figure","",body);
+      figure.className = "guide-illustration";
+      el("figcaption",path,figure);
+      const list = el("ol","",figure);
+      for (const [label,hint] of controls) {
+        const item = el("li","",list);
+        el("strong",label,item).className = "illustration-control";
+        el("p",hint,item);
       }
-      el("h3","Catatan latihan",evidence);
-      el("p",state.stage,evidence).className = "practice-status";
-      if (state.record) el("p","Kasus: " + state.record,evidence);
-      if (state.task) el("p","Tugas: " + state.task,evidence);
-      if (state.subtask) el("p",(state.subtaskDone ? "Selesai: " : "Subtugas: ") + state.subtask,evidence);
-      if (state.reminder) el("p","Pengingat contoh: " + state.reminder,evidence);
-      if (state.link) el("p","Tertaut: " + state.link,evidence);
-      if (state.balance !== undefined) el("p","Sisa kewajiban: " + rupiah(state.balance),evidence);
-      el("h4",lesson.evidence,evidence);
-      if (!state.timeline.length) el("p","Belum ada pembaruan.",evidence).className = "practice-note";
-      else {
-        const log = el("ol","",evidence);
-        for (const item of state.timeline) el("li",item,log);
-      }
-      heading.focus({preventScroll:true});
+      el("p","Yang perlu terlihat: " + confirmation,body).className = "practice-evidence";
+      el("p","Ilustrasi kontrol dashboard, bukan formulir. Letak tombol bisa berbeda di ponsel.",body).className = "practice-note";
+      const audio = el("div","",body); audio.className = "workspace-guide-audio";
+      narration = window.WorkspaceGuideAudio?.attach(audio,() =>
+        [heading,path,...controls.flat(), "Yang perlu terlihat",confirmation].join(". "));
+      const nav = el("div","",body); nav.className = "workspace-guide-actions";
+      control("Sebelumnya",nav,() => { index--; draw(); }).disabled = index === 0;
+      control(index === slides.length - 1 ? "Selesai" : "Berikutnya",nav,() => {
+        if (index === slides.length - 1) finish(); else { index++; draw(); }
+      },true);
+      headline.focus({preventScroll:true});
+      narration?.play();
     }
     if (typeof dialog.showModal === "function") dialog.showModal(); else dialog.setAttribute("open","");
-    reset();
+    draw();
   }
 
-  window.WorkspacePractice = { has:(view,topic) => Boolean(getLesson(view,topic)),open };
+  window.WorkspacePractice = { has:(view,topic) => Boolean(getGuide(view,topic)),open };
 })();

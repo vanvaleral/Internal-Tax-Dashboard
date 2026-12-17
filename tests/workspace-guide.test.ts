@@ -5,6 +5,24 @@ import { JSDOM } from "jsdom";
 
 const script = readFileSync(new URL("../public/workspace-guide.js",import.meta.url),"utf8");
 const practice = readFileSync(new URL("../public/workspace-practice.js",import.meta.url),"utf8");
+const narration = readFileSync(new URL("../public/workspace-guide-audio.js",import.meta.url),"utf8");
+
+function installSpeech(w: any) {
+  const spoken: { text: string; lang: string; voice: { name: string }; onend: () => void }[] = [];
+  let cancellations = 0;
+  let voices = [{lang:"en-US",name:"English"},{lang:"id-ID",name:"Indonesia",localService:true}];
+  w.speechSynthesis = {
+    getVoices:() => voices,
+    speak:(utterance: (typeof spoken)[number]) => spoken.push(utterance),
+    cancel:() => { cancellations++; }
+  };
+  w.SpeechSynthesisUtterance = class {
+    text: string;
+    constructor(text: string) { this.text = text; }
+  };
+  w.eval(narration);
+  return {spoken,cancelled:() => cancellations,removeIndonesian:() => { voices = voices.slice(0,1); }};
+}
 
 test("guide is optional, skips unavailable controls, and follows the current menu", () => {
   const dom = new JSDOM(`<section id="my-work-view">
@@ -17,6 +35,7 @@ test("guide is optional, skips unavailable controls, and follows the current men
     w.HTMLElement.prototype.getClientRects = () => [{width:100,height:30}];
     w.HTMLElement.prototype.getBoundingClientRect = () => ({top:90,left:20,right:120,bottom:120,width:100,height:30});
     w.HTMLElement.prototype.scrollIntoView = () => {};
+    const speech = installSpeech(w);
     w.eval(practice);
     w.eval(script);
     const launch = doc.getElementById("workspace-guide-launch"), panel = doc.getElementById("workspace-guide-panel");
@@ -28,23 +47,34 @@ test("guide is optional, skips unavailable controls, and follows the current men
     update("my-work-view");
     assert.equal(launch.textContent,"Mulai panduan");
     assert.equal(panel.hidden,true);
+    assert.equal(speech.spoken.length,0);
     launch.click();
     assert.equal(panel.hidden,false);
     const shade = doc.querySelector(".workspace-guide-shade");
     assert.equal(shade.hidden,false);
     assert.equal(doc.activeElement?.id,"workspace-guide-title");
     assert.match(panel.textContent,/LANGKAH 1 DARI 2/);
+    assert.equal(speech.spoken.length,1);
+    assert.match(speech.spoken[0].text,/Tugas Saya/);
+    assert.equal(speech.spoken[0].voice.name,"Indonesia");
     click("Lanjut");
+    assert.equal(speech.cancelled(),1);
+    assert.match(speech.spoken[1].text,/Buat tugas/);
+    click("Hentikan narasi");
+    assert.equal(speech.cancelled(),2);
+    click("Bisukan suara");
     assert.equal(doc.querySelector(".workspace-guide-target")?.id,"my-work-title");
     assert.equal(shade.style.left,"15px");
     assert.equal(shade.style.width,"110px");
     doc.activeElement.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+    assert.equal(speech.cancelled(),2);
     assert.equal(panel.hidden,true);
     assert.equal(shade.hidden,true);
     assert.equal(doc.querySelector(".workspace-guide-target"),null);
     assert.equal(doc.activeElement,launch);
     assert.equal(launch.textContent,"Panduan");
     launch.click();
+    assert.equal(speech.spoken.length,2);
     update("dashboard-view");
     assert.equal(panel.hidden,true);
     launch.click();
@@ -52,6 +82,9 @@ test("guide is optional, skips unavailable controls, and follows the current men
     assert.match(panel.textContent,/LANGKAH 1 DARI 2/);
     click("Lanjut");
     assert.ok(doc.querySelector('[data-management-tab="review"].workspace-guide-target'));
+    assert.equal(speech.spoken.length,2);
+    click("Nyalakan suara");
+    assert.equal(speech.spoken.length,3);
     update("dashboard-view","staff-a",true,false);
     assert.equal(launch.hidden,true);
     assert.equal(panel.hidden,true);
@@ -60,32 +93,47 @@ test("guide is optional, skips unavailable controls, and follows the current men
   } finally { w.close(); }
 });
 
-test("practice creates mock case milestones and linked task progress without network writes", () => {
+test("illustrated guides explain actual controls without mock data entry or network writes", () => {
   const dom = new JSDOM("<body><button id='return'>Panduan</button></body>",{url:"https://dashboard.test",runScripts:"outside-only"});
   const w = dom.window as any, doc = w.document;
   try {
-    w.fetch = () => assert.fail("Practice must not use the API");
+    w.fetch = () => assert.fail("The illustrated guide must not use the API");
+    const speech = installSpeech(w);
     w.eval(practice);
     const launch = doc.getElementById("return");
     const open = (view:string) => {
       w.WorkspacePractice.open(view,"",launch);
       return doc.querySelector(".workspace-practice");
     };
-    const save = () => doc.querySelector(".workspace-practice form button[type='submit']").click();
+    const click = (label:string) => [...doc.querySelectorAll(".workspace-practice button")].find((node: HTMLButtonElement) => node.textContent === label).click();
     const cases = open("cases-view");
-    for (let i=0;i<6;i++) save();
-    assert.match(cases.textContent,/Kasus ditutup: LATIHAN\/SP3P2DK\/001/);
-    assert.match(cases.textContent,/Pembayaran diverifikasi/);
-    cases.querySelector("header button").click();
+    assert.match(cases.querySelector("figure").textContent,/Add Case/);
+    assert.equal(speech.spoken[0].lang,"id-ID");
+    assert.match(speech.spoken[0].text,/Add Case.*Yang perlu terlihat/);
+    speech.spoken[0].onend();
+    speech.removeIndonesian();
+    click("Putar narasi");
+    assert.match(cases.querySelector('[role="status"]').textContent,/belum tersedia/);
+    click("Berikutnya");
+    assert.match(cases.querySelector("figure").textContent,/Save update/);
+    for (let i=0;i<4;i++) click("Berikutnya");
+    assert.match(cases.querySelector("figure").textContent,/Record SP3P2DK & close case/);
+    click("Sebelumnya");
+    assert.match(cases.querySelector("figure").textContent,/Record revised SPT/);
+    assert.equal(cases.querySelector("form,input,select"),null);
+    click("Tutup");
+    assert.equal(doc.activeElement,launch);
     const tasks = open("my-work-view");
-    for (let i=0;i<4;i++) save();
-    assert.match(tasks.textContent,/Tertaut: Himbauan/);
-    assert.equal(tasks.querySelector(".practice-evidence li"),null);
-    save();
-    assert.match(tasks.querySelector(".practice-evidence li").textContent,/Subtugas selesai/);
-    save();
-    assert.match(tasks.textContent,/Tugas selesai · Kasus tetap terbuka/);
-    assert.equal(tasks.querySelectorAll(".practice-evidence li").length,2);
+    click("Berikutnya");
+    assert.match(tasks.querySelector("figure").textContent,/Add step/);
+    click("Berikutnya");
+    assert.match(tasks.querySelector("figure").textContent,/Remind me/);
+    click("Berikutnya");
+    assert.match(tasks.querySelector("figure").textContent,/Linked to/);
+    click("Berikutnya");
+    assert.match(tasks.textContent,/Penyelesaian tugas muncul di lini masa/);
+    click("Selesai");
+    assert.equal(doc.querySelector(".workspace-practice"),null);
     assert.equal(w.localStorage.length,0);
   } finally { w.close(); }
 });

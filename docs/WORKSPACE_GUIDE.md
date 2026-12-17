@@ -21,10 +21,17 @@ Untuk menambah panduan khusus tab, tambahkan entri dengan format
 Panduan tidak membuka menu, mengeklik kontrol, atau menyimpan data sendiri.
 Perubahan panduan tidak memerlukan migrasi database.
 
-Setiap langkah meredupkan area di luar sorotan. Pilih **Latihan contoh** untuk
-mencoba alur terpisah dengan data fiktif. Materinya berada di
-`public/workspace-practice.js`. Latihan Kasus menggunakan alur Himbauan
-dengan BA, pembayaran lunas, pembetulan SPT, dan SP3P2DK. Latihan Tugas Saya
-memperlihatkan entri pada lini masa kasus setelah menyelesaikan subtugas dan
-tugas utama yang ditautkan. Semua input latihan hanya tersimpan selama dialog
-terbuka; jangan hubungkan latihan dengan API atau penyimpanan dashboard.
+Setiap langkah meredupkan area di luar sorotan. Pilih **Panduan bergambar**
+untuk membuka ilustrasi kontrol yang diurutkan sesuai alur kerja. Materinya
+berada di `public/workspace-practice.js`. Setiap halaman menjelaskan di mana
+mencari kontrol, apa yang diisi di aplikasi, dan cara memeriksa hasilnya.
+Ilustrasi ini bukan tangkapan layar atau formulir. Panduan Kasus menggunakan
+alur Himbauan dengan BA, pembayaran, pembetulan SPT, dan SP3P2DK. Panduan
+Tugas Saya mencakup cara memeriksa penyelesaian tugas yang ditautkan pada
+lini masa kasus. Jangan hubungkan ilustrasi dengan API atau penyimpanan dashboard.
+
+Narasi Bahasa Indonesia mulai saat pengguna membuka panduan atau berpindah
+langkah, jika suara tersedia di browser. **Hentikan narasi** hanya menghentikan
+langkah saat ini. **Bisukan suara** berlaku untuk langkah berikutnya dan
+disimpan per akun di browser. Narasi hanya membaca materi panduan, bukan
+data pekerjaan atau klien.
