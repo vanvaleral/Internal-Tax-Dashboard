@@ -21,8 +21,9 @@ Untuk menambah panduan khusus tab, tambahkan entri dengan format
 Panduan tidak membuka menu, mengeklik kontrol, atau menyimpan data sendiri.
 Perubahan panduan tidak memerlukan migrasi database.
 
-Setiap langkah meredupkan area di luar sorotan. Pilih **Panduan bergambar**
-untuk membuka ilustrasi kontrol yang diurutkan sesuai alur kerja. Materinya
+Tombol **Panduan** langsung membuka galeri bergambar. Setiap gambar menyorot
+satu kontrol dengan satu instruksi, dan panah kiri atau kanan berpindah gambar.
+Ikon **Sorot menu** membuka panduan yang meredupkan area lain di dashboard. Materi galeri
 berada di `public/workspace-practice.js`. Setiap halaman menjelaskan di mana
 mencari kontrol, apa yang diisi di aplikasi, dan cara memeriksa hasilnya.
 Ilustrasi ini bukan tangkapan layar atau formulir. Panduan Kasus menggunakan

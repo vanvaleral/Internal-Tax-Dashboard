@@ -84,6 +84,8 @@
   const practice = button("Panduan bergambar");
   close.setAttribute("popovertarget",panel.id);
   close.setAttribute("popovertargetaction","hide");
+  window.WorkspaceGuideAudio?.icon(close,"close","Tutup");
+  window.WorkspaceGuideAudio?.icon(back,"left","Kembali");
   controls.append(close,practice,back,next);
   const audio = element("div",{class:"workspace-guide-audio"});
   const narration = window.WorkspaceGuideAudio?.attach(audio,() => heading.textContent + ". " + copy.textContent);
@@ -151,7 +153,9 @@
     heading.textContent = title;
     copy.textContent = message;
     back.disabled = index === 0;
-    next.textContent = index === steps.length - 1 ? "Selesai" : "Lanjut";
+    const done = index === steps.length - 1;
+    if (window.WorkspaceGuideAudio) window.WorkspaceGuideAudio.icon(next,done ? "check" : "right",done ? "Selesai" : "Lanjut");
+    else next.textContent = done ? "Selesai" : "Lanjut";
     find(selector)?.scrollIntoView({block:"nearest",inline:"nearest"});
     place();
     heading.focus({preventScroll:true});
@@ -189,7 +193,14 @@
     showStep();
   }
   launch.lang = "id";
-  launch.onclick = () => opened ? stop() : start();
+  launch.onclick = () => {
+    if (opened) stop();
+    else if (window.WorkspacePractice?.has(context.view,context.topic)) {
+      markSeen();
+      window.WorkspacePractice.open(context.view,context.topic,launch,start);
+    }
+    else start();
+  };
   close.onclick = event => { event.preventDefault(); stop(); };
   practice.onclick = () => {
     if (!window.WorkspacePractice) return;

@@ -78,7 +78,59 @@
   };
 
   const getGuide = (view,topic) => guides[view + ":" + topic] || guides[view];
+  const direct = {
+    "cases-view":[
+      "Di tab Himbauan, klik Add Case.",
+      "Isi wajib pajak, nomor surat, tanggal surat, dan tanggal terima.",
+      "Simpan baris baru.",
+      "Klik nomor baris untuk membuka Progres.",
+      "Tulis tindakan, hasil, dan langkah berikutnya.",
+      "Klik Save update untuk mencatatnya di lini masa.",
+      "Klik Record BA & close discussion setelah menerima BA.",
+      "Isi nomor dan tanggal BA, jenis pajak, masa, dan jumlah terutang.",
+      "Simpan BA agar kewajiban muncul di Pembayaran & Angsuran.",
+      "Jika pembayaran bertahap, isi jadwal dan jumlah di Set instalments.",
+      "Klik Record payment dan catat nomor bukti pembayaran.",
+      "Verifikasi bukti dengan Verify receipt. Periksa sampai saldo nol.",
+      "Klik Record revised SPT jika pembetulan diperlukan.",
+      "Isi nomor dan tanggal bukti penyampaian SPT pembetulan, lalu simpan.",
+      "Klik Record SP3P2DK & close case setelah syarat penutupan terpenuhi.",
+      "Isi nomor dan tanggal SP3P2DK, lalu simpan. Status menjadi Ditutup."
+    ],
+    "my-work-view":[
+      "Ketik judul tugas di kolom ini, lalu tekan Enter.",
+      "Klik judul tugas untuk membuka rincian.",
+      "Klik Add step, ketik subtugas, lalu tekan Enter.",
+      "Klik Remind me, pilih tanggal dan jam, lalu simpan.",
+      "Gunakan Add due date jika tugas juga punya tenggat.",
+      "Di Linked to, pilih kasus berdasarkan nama dan nomor surat.",
+      "Centang langkah yang selesai. Centang tugas utama jika seluruh pekerjaan selesai.",
+      "Buka Progres kasus terkait. Entri tugas muncul di lini masa; kasus tetap terbuka."
+    ]
+  };
   let dialog;
+
+  function illustration(path,label) {
+    const svgText = value => value.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+    const lines = label.split(" ").reduce((rows,word) => {
+      if (!rows.length || (rows.at(-1) + " " + word).length > 33) rows.push(word);
+      else rows[rows.length - 1] += " " + word;
+      return rows;
+    },[]);
+    const height = Math.max(48,lines.length * 26 + 18);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 238" font-family="Segoe UI,Arial,sans-serif">
+      <rect width="540" height="238" rx="16" fill="#e8efed"/>
+      <rect x="16" y="16" width="508" height="206" rx="13" fill="#203239"/>
+      <rect x="28" y="27" width="484" height="33" rx="7" fill="#31484f"/>
+      <text x="42" y="49" font-size="15" font-weight="650" fill="#edf5f6">${svgText(path)}</text>
+      <path d="M48 83h125m-125 114h201m-201-15h116" stroke="#547075" stroke-width="7" stroke-linecap="round"/>
+      <rect x="42" y="96" width="415" height="${height}" rx="9" fill="#fff" stroke="#48bbca" stroke-width="4"/>
+      <text fill="#142c35" font-size="19" font-weight="700">${lines.map((line,i) => `<tspan x="56" y="${124 + i * 26}">${svgText(line)}</tspan>`).join("")}</text>
+      <circle cx="484" cy="121" r="19" fill="#1769d1"/>
+      <path d="M493 121h-17m0 0 6-6m-6 6 6 6" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`;
+    return "data:image/svg+xml," + encodeURIComponent(svg);
+  }
 
   function el(tag,label,parent) {
     const node = document.createElement(tag);
@@ -87,10 +139,11 @@
     return node;
   }
 
-  function open(view,topic,returnTo) {
+  function open(view,topic,returnTo,spotlight) {
     const guide = getGuide(view,topic);
     if (!guide || dialog) return;
-    const [title,slides] = guide;
+    const [title,sections] = guide;
+    const slides = sections.flatMap(([,path,controls]) => controls.map(([label,hint]) => [path,label,hint]));
     let index = 0;
     let narration;
     dialog = el("dialog","",document.body);
@@ -99,46 +152,46 @@
     dialog.setAttribute("aria-labelledby","practice-title");
     const header = el("header","",dialog);
     el("h2",title,header).id = "practice-title";
+    let afterClose;
     function finish() {
       if (typeof dialog.close === "function") dialog.close();
       else cleanup();
     }
-    function cleanup() { narration?.reset(); dialog?.remove(); dialog = null; returnTo?.focus(); }
-    function control(label,parent,action,primary = false) {
+    function cleanup() { narration?.reset(); dialog?.remove(); dialog = null; if (afterClose) afterClose(); else returnTo?.focus(); }
+    function control(label,parent,action,primary = false,icon) {
       const button = el("button",label,parent);
       button.type = "button"; button.className = primary ? "solid-btn" : "ghost-btn";
+      if (icon) window.WorkspaceGuideAudio?.icon(button,icon,label);
       button.onclick = action; return button;
     }
-    control("Tutup",header,finish);
+    const tools = el("div","",header);
+    tools.className = "illustration-toolbar";
+    if (spotlight) control("Sorot menu",tools,() => { afterClose = spotlight; finish(); },false,"focus");
+    control("Tutup",tools,finish,false,"close");
     dialog.addEventListener("close",cleanup,{once:true});
     const body = el("section","",dialog);
     body.className = "practice-workspace";
     function draw() {
       narration?.reset();
       body.replaceChildren();
-      const [heading,path,controls,confirmation] = slides[index];
+      const [path,label,hint] = slides[index];
+      const instruction = direct[view]?.[index] || hint;
       el("p","LANGKAH " + (index + 1) + " DARI " + slides.length,body).className = "workspace-guide-progress";
-      const headline = el("h3",heading,body);
+      const headline = el("h3",label,body);
       headline.tabIndex = -1;
       const figure = el("figure","",body);
       figure.className = "guide-illustration";
-      el("figcaption",path,figure);
-      const list = el("ol","",figure);
-      for (const [label,hint] of controls) {
-        const item = el("li","",list);
-        el("strong",label,item).className = "illustration-control";
-        el("p",hint,item);
-      }
-      el("p","Yang perlu terlihat: " + confirmation,body).className = "practice-evidence";
-      el("p","Ilustrasi kontrol dashboard, bukan formulir. Letak tombol bisa berbeda di ponsel.",body).className = "practice-note";
-      const audio = el("div","",body); audio.className = "workspace-guide-audio";
-      narration = window.WorkspaceGuideAudio?.attach(audio,() =>
-        [heading,path,...controls.flat(), "Yang perlu terlihat",confirmation].join(". "));
-      const nav = el("div","",body); nav.className = "workspace-guide-actions";
-      control("Sebelumnya",nav,() => { index--; draw(); }).disabled = index === 0;
+      const img = el("img","",figure);
+      img.src = illustration(path,label);
+      img.alt = path + ". Kontrol yang disorot: " + label + ".";
+      el("figcaption",instruction,figure);
+      const nav = el("div","",body); nav.className = "illustration-toolbar illustration-footer";
+      control("Sebelumnya",nav,() => { index--; draw(); },false,"left").disabled = index === 0;
+      const audio = el("div","",nav); audio.className = "workspace-guide-audio";
+      narration = window.WorkspaceGuideAudio?.attach(audio,() => instruction);
       control(index === slides.length - 1 ? "Selesai" : "Berikutnya",nav,() => {
         if (index === slides.length - 1) finish(); else { index++; draw(); }
-      },true);
+      },true,index === slides.length - 1 ? "check" : "right");
       headline.focus({preventScroll:true});
       narration?.play();
     }
