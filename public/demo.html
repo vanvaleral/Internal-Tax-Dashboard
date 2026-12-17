@@ -4083,6 +4083,7 @@
     }
   </style>
   <link rel="stylesheet" href="submenu-tabs.css" />
+  <link rel="stylesheet" href="workspace-guide.css" />
 </head>
 <body>
   <div class="app-loading-overlay visible initial-load" id="app-loading-overlay" role="status" aria-live="polite" aria-busy="true">
@@ -4203,6 +4204,8 @@
   <script src="case-tax-types.js"></script>
   <script src="case-workflow-dashboard.js"></script>
   <script src="workspace-modals.js"></script>
+  <script src="workspace-practice.js"></script>
+  <script src="workspace-guide.js"></script>
   <script>
     (async () => {
     const IS_OFFLINE_DEMO = window.location.protocol === "file:";
@@ -4616,7 +4619,8 @@
       appearance: {
         theme: persistedDemoState?.ui?.appearance?.theme === "dark" ? "dark" : "light",
         accent: /^#[0-9a-f]{6}$/i.test(persistedDemoState?.ui?.appearance?.accent || "") ? persistedDemoState.ui.appearance.accent : "#087f8d",
-        myWorkBackground: String(persistedDemoState?.ui?.appearance?.myWorkBackground || "").startsWith("data:image/") ? persistedDemoState.ui.appearance.myWorkBackground : ""
+        myWorkBackground: String(persistedDemoState?.ui?.appearance?.myWorkBackground || "").startsWith("data:image/") ? persistedDemoState.ui.appearance.myWorkBackground : "",
+        showGuide: persistedDemoState?.ui?.appearance?.showGuide !== false
       },
       appearanceSettingsOpen: false,
       selectedPic: persistedDemoState?.ui?.selectedPic || "Bagus",
@@ -6617,9 +6621,14 @@
           <div class="appearance-swatches">${presets.map((color) => `<button class="appearance-swatch ${state.appearance.accent.toLowerCase() === color ? "active" : ""}" style="--swatch:${color}" data-set-accent="${color}" title="${color === "#087f8d" ? "Annual Green (default)" : color}" aria-label="Use ${color === "#087f8d" ? "Annual Green default" : color} accent"></button>`).join("")}</div>
           <label class="appearance-custom"><span>Custom color</span><input id="appearance-custom-color" type="color" value="${escapeAttr(state.appearance.accent)}" /></label>
           <button class="appearance-choice" style="margin-top:12px;width:100%" data-restore-annual-green="yes">Restore Annual Green</button>
+          <div class="appearance-background" lang="id"><div class="eyebrow">Panduan pengguna</div>
+            <label class="appearance-guide-option"><span>Tampilkan tombol Panduan</span><input id="appearance-show-guide" type="checkbox" aria-describedby="appearance-guide-hint" ${state.appearance.showGuide ? "checked" : ""} /></label>
+            <div class="subline" id="appearance-guide-hint">Sembunyikan tombol mengambang jika tidak diperlukan. Anda bisa menyalakannya kembali di sini.</div>
+          </div>
           <div class="appearance-background"><div class="eyebrow">My Work background</div><button class="appearance-upload" data-select-my-work-background="yes">Upload image</button><div class="subline">${state.appearance.myWorkBackground ? "Image applied" : "PNG, JPG, or WebP up to 1.5 MB"}</div>${state.appearance.myWorkBackground ? `<button class="ghost-btn" data-clear-my-work-background="yes">Remove background image</button>` : ""}</div>
           <div class="appearance-background"><div class="eyebrow">Notifications</div><div class="section-title"><div><strong>Browser push</strong><div class="subline">${escapeHtml(pushNotificationState.message || "Checking notification availability...")}</div></div><button class="${pushNotificationState.enabled ? "solid-btn" : "ghost-btn"}" data-toggle-push-notifications="yes" ${!pushNotificationState.supported || !pushNotificationState.configured || pushNotificationState.loading ? "disabled" : ""}>${pushNotificationState.loading ? "Checking..." : pushNotificationState.enabled ? "On" : "Off"}</button></div><button class="ghost-btn" data-test-push-notification ${!pushNotificationState.enabled || pushNotificationState.loading ? "disabled" : ""}>Send test notification</button>${pushNotificationState.reminderMessage ? `<p class="subline">${escapeHtml(pushNotificationState.reminderMessage)}</p>` : ""}</div>
         </section>`);
+      root.querySelector("#appearance-show-guide")?.setAttribute("switch", "");
     }
 
     function formatRupiahInput(value) {
@@ -9788,6 +9797,7 @@
       });
       window.WorkspaceFeatures.setRole(state.role);
       window.WorkspaceFeatures.chrome(state.currentView);
+      syncWorkspaceGuide();
       const allocationNav = document.querySelector('[data-view="allocation-view"]');
       if (window.WorkspaceFeatures.oversight("allocation") || window.WorkspaceFeatures.sharedAllocation()) allocationNav?.removeAttribute("data-mobile-hidden");
       else allocationNav?.setAttribute("data-mobile-hidden", "yes");
@@ -9795,6 +9805,18 @@
       const mobileUserRole = document.getElementById("mobile-user-role");
       if (mobileUserName) mobileUserName.textContent = state.selectedPic;
       if (mobileUserRole) mobileUserRole.textContent = state.role === "staff" ? "Associate" : state.role.replace(/^./, letter => letter.toUpperCase());
+    }
+
+    function syncWorkspaceGuide() {
+      const feature = window.WorkspaceFeatures.featureForView(state.currentView);
+      window.WorkspaceGuide?.update({
+        view:state.currentView,
+        topic:state.currentView === "dashboard-view" ? state.managementTab : state.operationsMode,
+        userId:bootstrapProfile.user.id,
+        ready:!startupPending,
+        enabled:state.appearance.showGuide,
+        available:window.WorkspaceFeatures.can(feature)
+      });
     }
 
     function renderNotesPopup() {
@@ -15183,6 +15205,13 @@
         return;
       }
 
+      if (target instanceof HTMLInputElement && target.id === "appearance-show-guide") {
+        state.appearance.showGuide = target.checked;
+        syncWorkspaceGuide();
+        persistDemoState();
+        return;
+      }
+
       if (target instanceof HTMLInputElement && target.id === "appearance-custom-color") {
         state.appearance.accent = target.value;
         applyAppearance();
@@ -15859,6 +15888,7 @@
         }
       }
       startupPending = false;
+      syncWorkspaceGuide();
       persistDemoState();
       // Never add animation time to a confirmed database load.
       const finishStartup = () => {

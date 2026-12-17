@@ -43,10 +43,40 @@ async function openDashboard(view = "matrix-view", mode = "monthly", savedUi: Re
     return { ok: true, status: 200, json: async () => structuredClone(body) };
   };
   w.eval(read("public/vendor/purify.min.js")); w.eval(read("public/workspace-sync.js")); w.eval(read("public/feature-access.js")); w.eval(read("public/annual-sheet-dashboard.js"));
+  w.eval(read("public/workspace-guide.js"));
   for (const file of ["case-tax-types.js","case-workflow-dashboard.js","case-assessment-dashboard.js","case-report.js"]) w.eval(read(`public/${file}`));
   await w.eval(html.match(/<script>([\s\S]*?)<\/script>/)![1]); await tick(); await tick();
   return { dom, w, requests, warnings, cache, featureWrites };
 }
+
+test("Settings hides the floating guide immediately and remembers the preference", async () => {
+  const open = (savedUi = {}) => openDashboard("my-work-view","monthly",savedUi);
+  const d = await open();
+  let savedUi;
+  try {
+    const doc = d.w.document, launcher = doc.getElementById("workspace-guide-launch");
+    assert.equal(launcher.hidden,false);
+    launcher.click();
+    doc.querySelector("[data-open-appearance-settings]").click();
+    const toggle = doc.getElementById("appearance-show-guide");
+    assert.equal(toggle.checked,true);
+    toggle.click();
+    assert.equal(launcher.hidden,true);
+    assert.equal(doc.getElementById("workspace-guide-panel").hidden,true);
+    savedUi = JSON.parse(d.cache.get("tax-practice-v2:auth-user-1")!).ui;
+    assert.equal(savedUi.appearance.showGuide,false);
+  } finally { d.dom.window.close(); }
+  const reopened = await open(savedUi);
+  try {
+    const doc = reopened.w.document, launcher = doc.getElementById("workspace-guide-launch");
+    assert.equal(launcher.hidden,true);
+    doc.querySelector("[data-open-appearance-settings]").click();
+    const toggle = doc.getElementById("appearance-show-guide");
+    assert.equal(toggle.checked,false);
+    toggle.click();
+    assert.equal(launcher.hidden,false);
+  } finally { reopened.dom.window.close(); }
+});
 
 test("a Team Review inbox card opens in the dashboard and marks the invitation read", async () => {
   const reviewId = "12345678-1234-1234-1234-123456789abc";
