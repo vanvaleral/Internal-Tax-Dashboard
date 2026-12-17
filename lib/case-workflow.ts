@@ -34,6 +34,11 @@ function amount(value: unknown, positive = false): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < (positive ? 1 : 0)) return fail("Amounts must be safe whole rupiah values, not decimals or negative numbers.");
   return value;
 }
+const ntpnKey = (value: unknown) => typeof value === "string" && /^[A-Z0-9]{16}$/i.test(value.trim()) ? value.trim().toUpperCase() : "";
+function readNtpn(value: unknown) {
+  if (value === "" || value === undefined) return "";
+  return ntpnKey(value) || fail("Enter a 16-character NTPN using letters and numbers only.");
+}
 export function caseWorkflowStatus(w: CaseWorkflow) {
   const payable = w.products.reduce((sum,p)=>sum+p.amount,0);
   const paid = w.payments.filter(p=>p.verified).reduce((sum,p)=>sum+p.amount,0);
@@ -188,18 +193,37 @@ export function applyCaseWorkflowAction(previous: CaseWorkflow | null, input: an
     if (action === "verify-payment" && (!existing || existing.verified)) return fail("Choose an unverified receipt.");
     const s = w.schedule.find(s=>s.id===(existing?.scheduleId || input.scheduleId));
     if (!s) return fail("Payment target not found.");
-    const value = existing?.amount ?? amount(input.amount,true);
     // Pending receipts reserve balance too, preventing duplicate receipt entry.
     const reserved = w.payments.filter(p=>p.scheduleId===s.id && p.id!==existing?.id).reduce((sum,p)=>sum+p.amount,0);
-    if (value>s.amount-reserved) return fail("Payment exceeds the remaining unrecorded amount of this instalment.");
-    const paidDate = existing?.date || actual(input.date,"Payment date");
     const source=w.products.find(p=>p.id===s.productId);
-    if (paidDate<(source?.assessment?.date||w.result.date)) return fail("Payment date cannot precede BA / SKP.");
-    const verified = action === "verify-payment" || input.verified===true;
-    const proof = verified ? text(input.proof,"NTPN / receipt reference") : String(input.proof||"").trim().slice(0,200);
-    if (existing) Object.assign(existing,{proof,verified:true});
-    else w.payments.push({id:requestId,scheduleId:s.id,amount:value,date:paidDate,proof,verified});
-    eventText = `${action === "verify-payment"?"Verified":"Recorded"} payment Rp${value.toLocaleString("id-ID")}${verified?" (receipt verified)":" (awaiting verification)"}.`;
+    const batch = action === "record-payment" && input.receipts !== undefined;
+    if (batch && (!Array.isArray(input.receipts) || input.receipts.length < 1 || input.receipts.length > 50))
+      return fail("Record between 1 and 50 receipts per save.");
+    const entries: any[] = batch ? input.receipts : [input];
+    const seen = new Set(w.payments.filter(p=>p.id!==existing?.id).map(p=>ntpnKey(p.proof)).filter(Boolean));
+    const payments: Payment[] = [];
+    let total = 0;
+    for (const [index,row] of entries.entries()) {
+      const value = existing?.amount ?? amount(row?.amount,true);
+      total += value;
+      if (!Number.isSafeInteger(total) || total>s.amount-reserved) return fail("Payment exceeds the remaining unrecorded amount of this instalment.");
+      const paidDate = existing?.date || actual(row.date,"Payment date");
+      if (paidDate<(source?.assessment?.date||w.result.date)) return fail("Payment date cannot precede BA / SKP.");
+      const explicitNtpn = batch || row.ntpn !== undefined;
+      const legacyVerified = !explicitNtpn && (Boolean(existing) || row.verified===true);
+      const proof = explicitNtpn ? readNtpn(row.ntpn) : legacyVerified
+        ? text(row.proof,"NTPN / receipt reference") : String(row.proof || "").trim().slice(0,200);
+      const ntpn = ntpnKey(proof);
+      if (ntpn && seen.has(ntpn)) return fail("This NTPN is already recorded in this case.");
+      if (ntpn) seen.add(ntpn);
+      const verified = Boolean(ntpn) || legacyVerified;
+      if (existing && !proof) return fail("NTPN / receipt reference is required.");
+      payments.push({id:existing?.id ?? (index === 0 ? requestId : `${requestId}-p${index}`),scheduleId:s.id,amount:value,date:paidDate,proof:ntpn || proof,verified});
+    }
+    if (existing) Object.assign(existing,payments[0]);
+    else w.payments.push(...payments);
+    const recorded = payments.filter(p=>p.verified).reduce((sum,p)=>sum+p.amount,0);
+    eventText = `Recorded ${payments.length} payment receipt(s), Rp${recorded.toLocaleString("id-ID")} counted against the balance.`;
   } else if (action === "record-filing") {
     if (!status.settled) return fail("All payable tax must be verified paid before recording Tax execution.");
     const p = w.products.find(p=>p.id===input.productId && p.revise);

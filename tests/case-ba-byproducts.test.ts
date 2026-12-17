@@ -54,22 +54,28 @@ test("custom taxes require an explicit name; duplicate tax/period rows and overs
   assert.equal(applyCaseWorkflowAction(null,ba(maximum),options).products.length,taxCatalog.maxProducts);
 });
 
-function dialogFixture(){
+function dialogFixture(receipts=false){
   const dom=new JSDOM('<div id="root"></div>',{url:"http://localhost/demo.html",runScripts:"outside-only"}),w=dom.window as any;
   w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute("open","");};
   w.HTMLDialogElement.prototype.close=function(){this.removeAttribute("open");};
   w.eval(read("public/case-tax-types.js"));w.eval(read("public/case-workflow-dashboard.js"));
   const root=w.document.getElementById("root"),item:any={id:"saved-ba",clientName:"Synthetic Client",caseCategory:"Himbauan",taxYear:"2025",workflowAvailable:true,stage:"Working"};
-  const writes:any[]=[];let workflow:any=null,fail=false;
-  const host={canManage:true,canTax:true,onRefresh(){},async onSave(command:any){
+  const writes:any[]=[];let workflow=receipts?applyCaseWorkflowAction(null,ba([product({amount:30000})]),options):null,fail=false;
+  item.workflow=workflow;
+  const host={canManage:true,canTax:true,onRefresh(){
+    root.innerHTML=w.CaseWorkflowUI.render(item,'<div class="case-progress-viewport"></div>',host);
+  },async onSave(command:any){
     writes.push(structuredClone(command));
     if(fail)throw Error("Connection interrupted. Retry.");
-    workflow=applyCaseWorkflowAction(null,structuredClone(command),options);
+    workflow=applyCaseWorkflowAction(workflow,structuredClone(command),options);
   }};
   root.innerHTML=w.CaseWorkflowUI.render(item,'<div class="case-progress-viewport"></div>',host);
-  root.querySelector('[data-cwf-action="record-result"]').click();
+  if(receipts){
+    root.querySelector('[data-cwf-tab="payments"]').click();
+    root.querySelector('[data-cwf-action="record-payment"]').click();
+  }else root.querySelector('[data-cwf-action="record-result"]').click();
   const dialog=w.document.getElementById("case-workflow-dialog");
-  for(const [name,value] of Object.entries({number:"BA-ROWS",date:"01/11/2026",text:"Agreed",paymentTarget:"05/11/2026",revisionTarget:"06/11/2026"}))dialog.querySelector(`[name="${name}"]`).value=value;
+  if(!receipts)for(const [name,value] of Object.entries({number:"BA-ROWS",date:"01/11/2026",text:"Agreed",paymentTarget:"05/11/2026",revisionTarget:"06/11/2026"}))dialog.querySelector(`[name="${name}"]`).value=value;
   const field=(name:string)=>dialog.querySelector(`[name="${name}"]`);
   const change=(name:string,value:string)=>{field(name).value=value;field(name).dispatchEvent(new w.Event("change",{bubbles:true}));};
   const submit=async()=>{dialog.querySelector("form").dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));await tick();};
@@ -92,6 +98,35 @@ test("BA dialog adds/removes editable rows, changes taxes, and submits only the 
     assert.deepEqual(d.getWorkflow().products.map((p:any)=>[p.tax,p.amount]),[["PPh Pasal 22",1000],["Pajak Air Tanah (PAT)",3000]]);
     assert.equal(d.getWorkflow().schedule.reduce((sum:number,row:any)=>sum+row.amount,0),4000);
     assert.deepEqual(Object.keys(d.writes[0]).sort(),["date","number","outcome","paymentTarget","products","requestId","revisionTarget","text","type"].sort());
+  }finally{d.dom.window.close();}
+});
+
+test("receipt grid pastes 30 rows, flags duplicates, and saves one batch",async()=>{
+  const d=dialogFixture(true);
+  try{
+    const rows=Array.from({length:30},(_,index)=>`N${String(index).padStart(15,"0")}\t03/11/2026\t1.000`);
+    const paste=(lines:string[])=>{
+      const event=new d.w.Event("paste",{bubbles:true,cancelable:true});
+      Object.defineProperty(event,"clipboardData",{value:{getData:()=>lines.join("\r\n")}});
+      d.dialog.querySelector('[data-receipt-column="0"]').dispatchEvent(event);
+    };
+    paste([...rows, ...rows]);
+    assert.equal(d.dialog.querySelectorAll("[data-cwf-payment-row]").length,1);
+    paste(rows);
+    assert.equal(d.dialog.querySelectorAll("[data-cwf-payment-row]").length,30);
+    assert.equal(d.dialog.querySelector("[data-cwf-payment-entered]").textContent,"Rp30.000");
+    assert.equal(d.dialog.querySelector("[data-cwf-payment-remaining]").textContent,"Rp0");
+    const second=d.dialog.querySelectorAll('[data-receipt-column="0"]')[1];
+    const original=second.value;
+    second.value=rows[0].split("\t")[0];
+    second.dispatchEvent(new d.w.Event("input",{bubbles:true}));
+    assert.equal(second.getAttribute("aria-invalid"),"true");
+    await d.submit();assert.equal(d.writes.length,0);
+    second.value=original;
+    await d.submit();
+    assert.equal(d.writes.length,1);
+    assert.equal(d.getWorkflow()!.payments.length,30);
+    assert.ok(d.getWorkflow()!.payments.every(receipt=>receipt.verified));
   }finally{d.dom.window.close();}
 });
 

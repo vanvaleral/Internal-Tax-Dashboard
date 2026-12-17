@@ -71,6 +71,8 @@
 .illustration-footer { justify-content:center; padding-top:6px; }
 .illustration-footer .workspace-guide-audio { margin:0; justify-content:center; }
 .guide-illustration img { display:block; width:100%; height:auto; }
+.guide-screenshot img { width:auto; max-width:100%; max-height:55dvh; object-fit:contain; margin:0 auto; }
+.guide-screenshot figcaption { border-top:1px solid var(--line); border-bottom:0; }
 .guide-icon-button {
   display:inline-grid; place-items:center; flex:0 0 40px; width:40px; min-height:40px;
   padding:0; border:0; border-radius:50%; background:#1769d1; color:#fff;

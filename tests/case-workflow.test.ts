@@ -53,6 +53,29 @@ test("instalments preserve totals and month ends; Tax-only actions enforce assig
   for(const type of ["record-payment","verify-payment","record-filing","record-final"])assert.throws(()=>run(w,command(type),{taxAllowed:false}),/assigned Tax PIC/);
   assert.equal(domain.canAccessCaseWorkflow({id:"other",role:"staff"},{tax_pic_profile_id:"tax",accounting_pic_profile_id:"acc"}),false);
 });
+
+test("one instalment accepts multiple NTPNs atomically and credits them immediately",()=>{
+  const w=run(null,ba()),scheduleId=w.schedule[0].id,date="2026-11-03";
+  const first={amount:400,date,ntpn:"aa00000000000001"};
+  const second={amount:350,date,ntpn:"AA00000000000002"};
+  const pending={amount:250,date,ntpn:""};
+  const batch=command("record-payment",{scheduleId,receipts:[first,second,pending]});
+  const recorded=run(w,batch);
+  assert.equal(recorded.payments.length,3);
+  assert.equal(new Set(recorded.payments.map(p=>p.id)).size,3);
+  assert.deepEqual(recorded.payments.map(p=>[p.proof,p.verified]),[[first.ntpn.toUpperCase(),true],[second.ntpn,true],["",false]]);
+  assert.equal(domain.caseWorkflowStatus(recorded).paid,750);
+  assert.equal(run(recorded,batch),recorded);
+  const paymentId=recorded.payments[2].id;
+  assert.throws(()=>run(recorded,command("verify-payment",{paymentId,ntpn:first.ntpn})),/already recorded/);
+  const completed=run(recorded,command("verify-payment",{paymentId,ntpn:"AA00000000000003"}));
+  assert.equal(completed.payments.length,3);
+  assert.equal(domain.caseWorkflowStatus(completed).settled,true);
+  for(const receipts of [[first,{...second,ntpn:first.ntpn.toUpperCase()}],[first,{...second,amount:700}],[first,{...second,ntpn:"invalid"}]]) {
+    assert.throws(()=>run(w,command("record-payment",{scheduleId,receipts})));
+    assert.equal(w.payments.length,0);
+  }
+});
 test("Pemeriksaan response and SKP stay distinct; no revision is implied by tax assessment",()=>{
   const response=run(null,command("record-response",{number:"SPHP response",date:"2026-11-01"}),{category:"Pemeriksaan"});
   assert.equal(response.result,null);

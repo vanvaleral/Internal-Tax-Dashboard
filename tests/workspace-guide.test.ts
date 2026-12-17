@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { JSDOM } from "jsdom";
+import { isPublicUiAsset } from "../lib/public-ui-assets.ts";
 
 const script = readFileSync(new URL("../public/workspace-guide.js",import.meta.url),"utf8");
 const practice = readFileSync(new URL("../public/workspace-practice.js",import.meta.url),"utf8");
@@ -92,7 +93,7 @@ test("guide is optional, skips unavailable controls, and follows the current men
   } finally { w.close(); }
 });
 
-test("illustrated guides explain actual controls without mock data entry or network writes", () => {
+test("screenshot guides explain actual controls without mock data entry or network writes", () => {
   const dom = new JSDOM("<body><button id='return'>Panduan</button></body>",{url:"https://dashboard.test",runScripts:"outside-only"});
   const w = dom.window as any, doc = w.document;
   try {
@@ -100,41 +101,64 @@ test("illustrated guides explain actual controls without mock data entry or netw
     const speech = installSpeech(w);
     w.eval(practice);
     const launch = doc.getElementById("return");
-    const open = (view:string) => {
-      w.WorkspacePractice.open(view,"",launch);
+    const open = (view:string, topic="") => {
+      w.WorkspacePractice.open(view,topic,launch);
       return doc.querySelector(".workspace-practice");
     };
     const click = (label:string) => [...doc.querySelectorAll(".workspace-practice button")].find((node: HTMLButtonElement) => node.getAttribute("aria-label") === label).click();
     const cases = open("cases-view");
     const illustration = () => doc.querySelector(".workspace-practice figure img");
     assert.match(illustration().alt,/Add Case/);
-    assert.match(illustration().src,/^data:image\/svg\+xml,/);
+    const checkPhoto = () => {
+      const path = new URL(illustration().src).pathname;
+      assert.match(path,/^\/guide-screens\/[a-z-]+\.jpg$/);
+      assert.equal(isPublicUiAsset(path,"GET"),true);
+      assert.equal(isPublicUiAsset(path,"POST"),false);
+      const bytes = readFileSync(new URL("../public" + path,import.meta.url));
+      assert.equal(bytes.readUInt16BE(0),0xffd8);
+    };
+    checkPhoto();
     assert.equal(speech.spoken[0].lang,"id-ID");
     assert.equal(speech.spoken[0].text,"Di tab Himbauan, klik Add Case.");
     speech.spoken[0].onend();
     speech.removeIndonesian();
     click("Putar narasi");
     assert.match(cases.querySelector('[role="status"]').textContent,/belum tersedia/);
-    for (let i=0;i<5;i++) click("Berikutnya");
-    assert.match(illustration().alt,/Save update/);
-    for (let i=0;i<9;i++) click("Berikutnya");
+    for (let i=0;i<4;i++) { click("Berikutnya"); checkPhoto(); }
+    assert.match(illustration().alt,/Record payment/);
+    assert.match(cases.textContent,/Save all/);
+    for (let i=0;i<2;i++) { click("Berikutnya"); checkPhoto(); }
     assert.match(illustration().alt,/Record SP3P2DK & close case/);
     click("Sebelumnya");
-    assert.match(illustration().alt,/Nomor dan tanggal bukti penyampaian/);
+    assert.match(illustration().alt,/Record revised SPT/);
     assert.equal(cases.querySelector("form,input,select"),null);
     click("Tutup");
     assert.equal(doc.activeElement,launch);
     const tasks = open("my-work-view");
-    click("Berikutnya"); click("Berikutnya");
+    checkPhoto();
+    click("Berikutnya"); checkPhoto();
     assert.match(illustration().alt,/Add step/);
-    click("Berikutnya");
+    click("Berikutnya"); checkPhoto();
     assert.match(illustration().alt,/Remind me/);
-    click("Berikutnya"); click("Berikutnya");
+    click("Berikutnya"); checkPhoto();
     assert.match(illustration().alt,/Linked to/);
-    click("Berikutnya"); click("Berikutnya");
-    assert.match(tasks.textContent,/Entri tugas muncul di lini masa/);
+    click("Berikutnya"); checkPhoto();
+    assert.match(tasks.textContent,/Progres kasus terkait/);
     click("Selesai");
     assert.equal(doc.querySelector(".workspace-practice"),null);
+    for (const [topic, names] of [["monthly", ["ops-month", "ops-queue"]], ["annual", ["ops-team", "ops-accounting", "ops-tax"]]] as const) {
+      open("matrix-view",topic);
+      names.forEach((name, index) => {
+        if (index) click("Berikutnya");
+        checkPhoto();
+        assert.ok(illustration().src.endsWith(name + ".jpg"));
+      });
+      click("Selesai");
+    }
+    assert.equal(isPublicUiAsset("/guide-screens/unknown.jpg","GET"),false);
+    open("client-management-view");
+    assert.match(illustration().src,/^data:image\/svg\+xml,/);
+    click("Tutup");
     assert.equal(w.localStorage.length,0);
   } finally { w.close(); }
 });

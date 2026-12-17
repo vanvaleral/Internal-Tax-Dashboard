@@ -1,52 +1,7 @@
-/* Read-only, annotated illustrations of dashboard controls. */
+/* Read-only screenshots and illustrations of dashboard controls. */
 (() => {
   "use strict";
   const guides = {
-    "cases-view":["Kasus Himbauan: dari surat sampai ditutup",[
-      ["Tambah Himbauan","Kasus › Himbauan",[
-        ["Add Case","Buka editor kasus. Di ponsel tombol ini bisa tampil sebagai +."],
-        ["Wajib Pajak · No Surat · Tgl Surat · Tgl Terima","Pilih wajib pajak, lalu salin nomor surat dan kedua tanggal dari dokumen sumber. Periksa PIC yang tampil."],
-        ["Simpan","Simpan baris kasus yang baru dibuat sebelum menambah tindak lanjut."]
-      ],"Kasus muncul di tabel Himbauan. Pastikan nomor surat dan wajib pajaknya benar."],
-      ["Buka lini masa dan catat tindak lanjut","Kasus › Himbauan › Progres",[
-        ["Nomor baris ›","Buka rincian pada baris kasus yang baru dibuat."],
-        ["Add a follow-up","Tulis apa yang dikerjakan, hasilnya, dan tindakan berikutnya. Contoh: Kertas kerja direkonsiliasi; minta konfirmasi dua transaksi."],
-        ["Save update","Simpan catatan tindak lanjut."]
-      ],"Catatan baru muncul di lini masa kasus."],
-      ["Catat hasil BA","Progres › Record BA & close discussion",[
-        ["Record BA & close discussion","Buka setelah menerima Berita Acara (BA) dari Account Representative (AR)."],
-        ["Nomor dan tanggal BA · Jenis pajak · Masa · Jumlah","Masukkan hasil pembahasan. Tambahkan satu baris per kewajiban dan periksa totalnya."],
-        ["Simpan hasil BA","Setelah disimpan, kewajiban muncul di Pembayaran & Angsuran."]
-      ],"Pembahasan ditutup, tetapi kasus belum selesai."],
-      ["Catat pembayaran dan periksa sisa","Payments & Instalments",[
-        ["Set instalments","Jika dibayar bertahap, atur jadwal dan jumlah tiap angsuran."],
-        ["Record payment","Catat pembayaran sesuai angsuran dan masukkan nomor bukti."],
-        ["Verify receipt","Periksa dan verifikasi bukti. Catatan pembayaran saja tidak mengurangi saldo."]
-      ],"Sisa kewajiban nol setelah semua pembayaran yang diperlukan diverifikasi."],
-      ["Catat SPT pembetulan","Tax Execution",[
-        ["Record revised SPT","Untuk kewajiban yang perlu pembetulan, buka tindakan ini setelah pelunasan."],
-        ["Nomor dan tanggal bukti penyampaian","Ambil dari bukti penyampaian SPT pembetulan yang benar, lalu simpan."]
-      ],"Bukti penyampaian terlihat pada kewajiban terkait."],
-      ["Tutup Himbauan dengan SP3P2DK","Tax Execution › Penutupan",[
-        ["Record SP3P2DK & close case","Setelah pembayaran dan pembetulan yang diwajibkan selesai, tunggu SP3P2DK dari AR."],
-        ["Nomor dan tanggal SP3P2DK","Masukkan sesuai dokumen, periksa kembali, lalu simpan penutupan."]
-      ],"Status berubah menjadi Ditutup. Untuk Pemeriksaan, penutupan mengikuti alur SPHP, bukan SP3P2DK."]
-    ]],
-    "my-work-view":["Tugas Saya: buat, jadwalkan, dan tautkan",[
-      ["Buat tugas baru","Tugas Saya › Saat Ini",[["Add a task. Press Enter","Ketik judul yang menjelaskan hasil kerja, misalnya Rekonsiliasi dokumen SP2DK, lalu tekan Enter."]],"Tugas muncul dalam daftar aktif."],
-      ["Tambahkan subtugas","Rincian tugas",[["Judul tugas","Pilih judul untuk membuka panel rincian."],["Add step","Ketik langkah, misalnya Cocokkan dokumen dengan kertas kerja, lalu tekan Enter."]],"Subtugas tampil dengan lingkaran yang belum dicentang."],
-      ["Atur pengingat","Rincian tugas › Remind me",[["Remind me","Buka pemilih pengingat, pilih tanggal dan jam, lalu simpan."],["Add due date","Gunakan ini hanya bila Anda juga ingin mencatat tenggat. Tenggat berbeda dari pengingat."]],"Jadwal pengingat terlihat di panel rincian."],
-      ["Tautkan ke kasus yang benar","Rincian tugas › Linked to",[["Linked to","Pilih kasus berdasarkan nama wajib pajak dan nomor surat. Periksa keduanya jika klien punya beberapa kasus."]],"Nama kasus tampil di rincian tugas. Menautkan tugas tidak menutup kasus."],
-      ["Selesaikan dan lihat dampaknya","Tugas Saya → Kasus › Progres",[["Lingkaran subtugas","Centang hanya jika langkah selesai. Centang tugas utama saat seluruh tugas selesai."],["Nomor baris kasus › Lini masa","Buka kasus terkait untuk melihat entri dari pengerjaan yang ditautkan."]],"Penyelesaian tugas muncul di lini masa; status penutupan kasus tetap dikelola di Kasus."]
-    ]],
-    "matrix-view":["Pekerjaan Bulanan",[
-      ["Pilih masa pajak","Pekerjaan Rutin › Monthly Compliance",[["Masa pajak","Pastikan bulan dan tahun sesuai bukti pekerjaan."]],"Periode yang benar muncul di lembar."],
-      ["Perbarui kewajiban","Antrean aktif",[["Baris klien","Pilih klien serta jenis pajak. Perbarui progres setelah mencocokkan dokumen."]],"Periksa status pada periode yang sama."]
-    ]],
-    "matrix-view:annual":["Pekerjaan Tahunan",[
-      ["Pilih lembar yang tepat","Pekerjaan Rutin › Annual Compliance",[["Accounting Team / Tax Team","Pilih tim, lalu pilih tahun pajak."]],"Lembar dan tahun sesuai dengan pekerjaan."],
-      ["Perbarui kemajuan","Lembar tahunan",[["Admin Teknis · Data · Penyusunan","Di Akuntansi, tandai progres sesuai jenis dan bulan."],["Dokumen · Persiapan · Pelaporan dan Pembayaran","Di Pajak, perbarui tahapan untuk subjek SPT yang benar."]],"Periksa kembali status dan bukti sebelum menandai selesai."]
-    ]],
     "client-management-view":["Klien: cari sebelum menambah",[
       ["Cek daftar klien","Klien › Klien Aktif",[["Cari klien","Cari nama, kode, atau NPWP untuk menghindari duplikasi. Periksa kategori lain jika belum ketemu."]],"Pastikan tidak ada catatan yang sudah cocok."],
       ["Isi data klien","Klien › New Client",[["+ New Client","Isi identitas dan tanggal mulai perikatan, lalu simpan setelah diperiksa."]],"Verifikasi klien tampil di kategori yang tepat."]
@@ -77,37 +32,35 @@
     ]]
   };
 
-  const getGuide = (view,topic) => guides[view + ":" + topic] || guides[view];
-  const direct = {
-    "cases-view":[
-      "Di tab Himbauan, klik Add Case.",
-      "Isi wajib pajak, nomor surat, tanggal surat, dan tanggal terima.",
-      "Simpan baris baru.",
-      "Klik nomor baris untuk membuka Progres.",
-      "Tulis tindakan, hasil, dan langkah berikutnya.",
-      "Klik Save update untuk mencatatnya di lini masa.",
-      "Klik Record BA & close discussion setelah menerima BA.",
-      "Isi nomor dan tanggal BA, jenis pajak, masa, dan jumlah terutang.",
-      "Simpan BA agar kewajiban muncul di Pembayaran & Angsuran.",
-      "Jika pembayaran bertahap, isi jadwal dan jumlah di Set instalments.",
-      "Klik Record payment dan catat nomor bukti pembayaran.",
-      "Verifikasi bukti dengan Verify receipt. Periksa sampai saldo nol.",
-      "Klik Record revised SPT jika pembetulan diperlukan.",
-      "Isi nomor dan tanggal bukti penyampaian SPT pembetulan, lalu simpan.",
-      "Klik Record SP3P2DK & close case setelah syarat penutupan terpenuhi.",
-      "Isi nomor dan tanggal SP3P2DK, lalu simpan. Status menjadi Ditutup."
-    ],
-    "my-work-view":[
-      "Ketik judul tugas di kolom ini, lalu tekan Enter.",
-      "Klik judul tugas untuk membuka rincian.",
-      "Klik Add step, ketik subtugas, lalu tekan Enter.",
-      "Klik Remind me, pilih tanggal dan jam, lalu simpan.",
-      "Gunakan Add due date jika tugas juga punya tenggat.",
-      "Di Linked to, pilih kasus berdasarkan nama dan nomor surat.",
-      "Centang langkah yang selesai. Centang tugas utama jika seluruh pekerjaan selesai.",
-      "Buka Progres kasus terkait. Entri tugas muncul di lini masa; kasus tetap terbuka."
-    ]
+  const photoGuides = {
+    "cases-view":["Kasus Himbauan: dari surat sampai ditutup",[
+      ["Add Case","Di tab Himbauan, klik Add Case.","cases-button"],
+      ["Isi baris kasus","Pilih wajib pajak, lalu isi nomor surat, tanggal surat, dan tanggal terima.","cases-add"],
+      ["Add a follow-up","Klik nomor baris. Tulis hasil kerja dan langkah berikutnya, lalu simpan ke lini masa.","cases-progress"],
+      ["Record BA & close discussion","Isi nomor, tanggal, dan hasil BA. Catat jenis pajak, masa, serta jumlah terutang sebelum menyimpan.","cases-ba"],
+      ["Record payment","Untuk cicilan, atur Set instalments dulu. Masukkan satu NTPN per baris atau tempel dari Excel, periksa sisa, lalu klik Save all.","cases-payment"],
+      ["Record revised SPT","Jika perlu pembetulan, isi nomor dan tanggal bukti penyampaian untuk masa yang dibetulkan.","cases-revision"],
+      ["Record SP3P2DK & close case","Setelah pembayaran dan pembetulan selesai, isi nomor serta tanggal SP3P2DK, lalu konfirmasi penutupan.","cases-close"]
+    ]],
+    "my-work-view":["Tugas Saya: buat, jadwalkan, dan tautkan",[
+      ["Tambah tugas","Ketik judul tugas di kolom bawah, lalu tekan Enter.","work-add"],
+      ["Add step","Klik judul tugas, pilih Add step, ketik subtugas, lalu tekan Enter.","work-step"],
+      ["Remind me","Pilih tanggal dan jam, lalu simpan pengingat. Gunakan Add due date untuk tenggat tugas.","work-remind"],
+      ["Linked to","Pilih kasus berdasarkan nama wajib pajak dan nomor surat.","work-link"],
+      ["Lini masa kasus","Centang subtugas atau tugas utama yang sudah selesai, lalu buka Progres kasus terkait untuk melihat catatannya.","work-complete"]
+    ]],
+    "matrix-view":["Pekerjaan Bulanan",[
+      ["Pilih masa pajak","Pilih bulan dan tahun. Klik Generate Month bila antrean untuk masa tersebut belum dibuat.","ops-month"],
+      ["Perbarui kewajiban","Di Active Queue, cocokkan periode, klien, dan kolom pajak. Gunakan Edit Mode untuk memperbarui progres.","ops-queue"]
+    ]],
+    "matrix-view:annual":["Pekerjaan Tahunan",[
+      ["Pilih tim","Di Annual Compliance, pilih Accounting Team atau Tax Team, lalu periksa tahun pajak pada lembar.","ops-team"],
+      ["Progres Akuntansi","Klik bilah Admin teknis, Data, atau Penyusunan, lalu geser sesuai jumlah bulan yang selesai.","ops-accounting"],
+      ["Daftar cek Pajak","Pilih Documents, Preparation, atau Filing & Payment untuk mencentang tahapan subjek SPT yang benar.","ops-tax"]
+    ]]
   };
+  const getPhotoGuide = (view,topic) => photoGuides[view + ":" + topic] || photoGuides[view];
+  const getGuide = (view,topic) => getPhotoGuide(view,topic) || guides[view + ":" + topic] || guides[view];
   let dialog;
 
   function illustration(path,label) {
@@ -143,7 +96,9 @@
     const guide = getGuide(view,topic);
     if (!guide || dialog) return;
     const [title,sections] = guide;
-    const slides = sections.flatMap(([,path,controls]) => controls.map(([label,hint]) => [path,label,hint]));
+    const slides = getPhotoGuide(view,topic)
+      ? sections.map(([label,hint,file]) => [title,label,hint,file])
+      : sections.flatMap(([,path,controls]) => controls.map(([label,hint]) => [path,label,hint]));
     let index = 0;
     let narration;
     dialog = el("dialog","",document.body);
@@ -174,15 +129,14 @@
     function draw() {
       narration?.reset();
       body.replaceChildren();
-      const [path,label,hint] = slides[index];
-      const instruction = direct[view]?.[index] || hint;
+      const [path,label,instruction,file] = slides[index];
       el("p","LANGKAH " + (index + 1) + " DARI " + slides.length,body).className = "workspace-guide-progress";
       const headline = el("h3",label,body);
       headline.tabIndex = -1;
       const figure = el("figure","",body);
-      figure.className = "guide-illustration";
+      figure.className = file ? "guide-illustration guide-screenshot" : "guide-illustration";
       const img = el("img","",figure);
-      img.src = illustration(path,label);
+      img.src = file ? "./guide-screens/" + file + ".jpg" : illustration(path,label);
       img.alt = path + ". Kontrol yang disorot: " + label + ".";
       el("figcaption",instruction,figure);
       const nav = el("div","",body); nav.className = "illustration-toolbar illustration-footer";

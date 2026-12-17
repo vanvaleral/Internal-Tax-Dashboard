@@ -11,6 +11,8 @@
     return amount;
   };
   const date=value=>value?value.slice(0,10).split("-").reverse().join("/"):"-";
+  const iso=value=>{const m=String(value||"").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:String(value||"");};
+  const maxReceiptRows=50;
   const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Makassar",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const initial=()=>({result:null,products:[],schedule:[],payments:[],events:[],final:null});
   const psaSuccess=psa=>['Disetujui','Disetujui sebagian'].includes(psa?.status);
@@ -48,7 +50,7 @@
       body=progressHtml.replace('<div class="case-progress-viewport">','<div class="case-progress-viewport">'+insertion);
     }else if(tab==="payments"){
       const paidBy=id=>w.payments.filter(p=>p.verified&&p.scheduleId===id).reduce((s,p)=>s+p.amount,0);
-      body=block("Payments & Instalments",!w.result?'<p class="subline">Record BA / SKP in Progress first.</p>':`<div class="case-workflow-totals"><span>Payable <strong>${money(s.total)}</strong></span><span>Verified paid <strong>${money(s.paid)}</strong></span><span>Remaining <strong>${money(s.total-s.paid)}</strong></span>${button(item,"set-plan","Set instalments",!available||closed||!s.total)}</div><div class="case-workflow-scroll"><table><thead><tr><th>Tax byproduct</th><th>Period</th><th>Internal target</th><th>Scheduled</th><th>Verified paid</th><th>Remaining</th><th>Action</th></tr></thead><tbody>${w.schedule.map(row=>{const p=w.products.find(p=>p.id===row.productId),remaining=row.amount-paidBy(row.id),reserved=w.payments.filter(p=>p.scheduleId===row.id).reduce((s,p)=>s+p.amount,0);return `<tr><td>${esc(p.tax)}</td><td>${esc(p.period)}</td><td>${date(row.due)}${remaining>0&&row.due<today()?'<span class="pill warning">Overdue</span>':""}</td><td>${money(row.amount)}</td><td>${money(paidBy(row.id))}</td><td>${money(remaining)}</td><td>${remaining>0?button(item,"record-payment","Record payment",!canTax||reserved>=row.amount,row.id):"Paid"}</td></tr>`;}).join("")||'<tr><td colspan="7">No payment required.</td></tr>'}</tbody></table></div><p class="subline">Only verified receipts reduce the balance.</p><details><summary>Receipts (${w.payments.length})</summary><div class="case-workflow-receipts">${w.payments.map(p=>`<div>${money(p.amount)} / ${date(p.date)} / ${esc(p.proof||"Reference pending")} <span class="pill ${p.verified?"accent":"warning"}">${p.verified?"Verified":"Unverified"}</span>${!p.verified?button(item,"verify-payment","Verify receipt",!canTax,p.id):""}</div>`).join("")}</div></details>`);
+      body=block("Payments & Instalments",!w.result?'<p class="subline">Record BA / SKP in Progress first.</p>':`<div class="case-workflow-totals"><span>Payable <strong>${money(s.total)}</strong></span><span>Paid <strong>${money(s.paid)}</strong></span><span>Remaining <strong>${money(s.total-s.paid)}</strong></span>${button(item,"set-plan","Set instalments",!available||closed||!s.total)}</div><div class="case-workflow-scroll"><table><thead><tr><th>Tax byproduct</th><th>Period</th><th>Internal target</th><th>Scheduled</th><th>Paid</th><th>Remaining</th><th>Action</th></tr></thead><tbody>${w.schedule.map(row=>{const p=w.products.find(p=>p.id===row.productId),remaining=row.amount-paidBy(row.id),reserved=w.payments.filter(p=>p.scheduleId===row.id).reduce((s,p)=>s+p.amount,0);return `<tr><td>${esc(p.tax)}</td><td>${esc(p.period)}</td><td>${date(row.due)}${remaining>0&&row.due<today()?'<span class="pill warning">Overdue</span>':""}</td><td>${money(row.amount)}</td><td>${money(paidBy(row.id))}</td><td>${money(remaining)}</td><td>${remaining>0?button(item,"record-payment","Record payment",!canTax||reserved>=row.amount,row.id):"Paid"}</td></tr>`;}).join("")||'<tr><td colspan="7">No payment required.</td></tr>'}</tbody></table></div><p class="subline">An entered NTPN counts toward the balance immediately. Receipts without NTPN are pending.</p><details><summary>Receipts (${w.payments.length})</summary><div class="case-workflow-receipts">${w.payments.map(p=>`<div>${money(p.amount)} / ${date(p.date)} / ${esc(p.proof||"Reference pending")} <span class="pill ${p.verified?"accent":"warning"}">${p.verified?"Counted":"Pending NTPN"}</span>${!p.verified?button(item,"verify-payment","Add NTPN",!canTax,p.id):""}</div>`).join("")}</div></details>`);
     }else if(tab==='psa'&&examination){
       const counts=window.CaseAssessmentUI?.count([item]);
       body=`<div class="case-assessment-heading"><p class="subline">${counts?.ongoing||0} ongoing / ${counts?.successful||0} successful / ${counts?.rejected||0} rejected</p><button type="button" class="tiny-btn" data-cwf-case="${esc(item.id)}" data-cwf-penalty>Open in Penalty Removal</button></div>`+(window.CaseAssessmentUI?.documents(item,host,'psa')||'');
@@ -63,6 +65,15 @@
     document.getElementById("case-workflow-dialog")?.remove();
     const {item}=host,w=item.workflow||initial(),s=status(w),kind=item.caseCategory==="Pemeriksaan"?"SKP":"BA";
     let fields="",title="",submit="Save";
+    const ntpnAttrs='maxlength="16" pattern="[A-Za-z0-9]{16}" autocomplete="off" autocapitalize="characters"';
+    let unrecorded=0,outstanding=0,earliest="";
+    const paymentRow=()=>`<tr data-cwf-payment-row>
+      <th scope="row" data-cwf-payment-number></th>
+      <td><input class="field" data-receipt-column="0" placeholder="16 characters" autocomplete="off" autocapitalize="characters"></td>
+      <td><input class="field" data-receipt-column="1" placeholder="dd/mm/yyyy" inputmode="numeric"></td>
+      <td><input class="field" data-receipt-column="2" placeholder="0" inputmode="numeric"></td>
+      <td><span data-cwf-payment-error></span><button type="button" class="ghost-btn" data-cwf-remove-payment>×</button></td>
+    </tr>`;
     let productIndex=0;
     const productRow=(tax="")=>{
       const i=productIndex++;
@@ -94,11 +105,30 @@
       title="Set monthly instalments";
       fields=`<label>Tax byproduct<select class="field" name="productId">${w.products.filter(p=>p.amount>0).map(p=>`<option value="${esc(p.id)}">${esc(p.tax)} / ${esc(p.period)} / ${money(p.amount)}</option>`).join("")}</select></label>`+field("count","Number of instalments",3,'type="number" min="1" max="12" required')+dateField("date","First internal target")+'<p class="subline">Schedules with receipts cannot be replaced.</p>';
     }else if(action==="record-payment"||action==="verify-payment"){
-      title=action==="verify-payment"?"Verify tax receipt":"Record payment";
+      title=action==="verify-payment"?"Add NTPN to pending payment":"Record instalment receipts";
       const receipt=w.payments.find(p=>p.id===key),row=w.schedule.find(s=>s.id===(receipt?.scheduleId||key));
       if(!row)return;
       const reserved=w.payments.filter(p=>p.scheduleId===row.id).reduce((sum,p)=>sum+p.amount,0);
-      fields=(receipt?`<p>${money(receipt.amount)} / ${date(receipt.date)}</p>`:field("amount","Payment amount (Rp)",row.amount-reserved,'inputmode="numeric" required')+dateField("date","Payment date"))+field("proof","NTPN / receipt reference",receipt?.proof||"",'maxlength="200"')+(receipt?"":'<label class="case-workflow-choice"><input type="checkbox" name="verified" checked> Receipt verified</label>');
+      unrecorded=row.amount-reserved;
+      outstanding=row.amount-w.payments.filter(p=>p.scheduleId===row.id&&p.verified).reduce((sum,p)=>sum+p.amount,0);
+      earliest=w.products.find(p=>p.id===row.productId)?.assessment?.date||w.result?.date||"";
+      if(action==="record-payment")submit="Save all";
+      fields=receipt?`<p>${money(receipt.amount)} / ${date(receipt.date)}</p>`+
+        field("ntpn","NTPN",/^[a-z0-9]{16}$/i.test(receipt.proof||"")?receipt.proof:"",ntpnAttrs+" required")
+        :`<section class="case-workflow-payment-section">
+          <p class="subline" id="cwf-payment-help">Paste up to ${maxReceiptRows} rows in NTPN, payment date, amount order, without headers. Click the first NTPN cell before pasting. Leave NTPN blank only for a pending payment.</p>
+          <div class="case-workflow-payment-scroll" tabindex="0" role="region" aria-label="Instalment receipts">
+            <table aria-describedby="cwf-payment-help"><thead><tr><th scope="col">No.</th><th scope="col">NTPN</th><th scope="col">Payment date</th><th scope="col">Amount (Rp)</th><th scope="col">Check</th></tr></thead>
+            <tbody data-cwf-payment-rows>${paymentRow()}</tbody></table>
+          </div>
+          <div class="case-workflow-payment-totals">
+            <span>Outstanding <strong>${money(outstanding)}</strong></span>
+            <span>Entered <output data-cwf-payment-entered>Rp0</output></span>
+            <span>Remaining after NTPN <output data-cwf-payment-remaining>${money(outstanding)}</output></span>
+          </div>
+          <p class="subline">Available for new receipts: ${money(unrecorded)}.</p>
+          <button type="button" class="ghost-btn" data-cwf-add-payment>+ Add row</button>
+        </section>`;
     }else{
       if(action==="record-filing"&&!s.settled||action==="record-final"&&!s.executed)return;
       title=action==="record-filing"?"Record revised SPT":action==="record-response"?"Record SPHP response":item.caseCategory==="Pemeriksaan"?"Close examination":"Record SP3P2DK & close case";
@@ -107,10 +137,62 @@
     }
     const dialog=document.createElement("dialog");dialog.id="case-workflow-dialog";dialog.className="case-workflow-dialog";
     dialog.setAttribute("aria-labelledby","case-workflow-dialog-title");
-    dialog.innerHTML=`<form><div class="case-workflow-dialog-head"><div><div class="eyebrow">${esc(item.clientName)}</div><h3 id="case-workflow-dialog-title">${title}</h3></div><button type="button" class="ghost-btn" data-cwf-close aria-label="Close workflow dialog">Close</button></div><div class="case-workflow-fields">${fields}</div><p data-cwf-error role="alert"></p><div class="case-workflow-dialog-actions"><button type="button" class="ghost-btn" data-cwf-close>Cancel</button><button class="solid-btn" type="submit">${submit}</button></div></form>`;
+    dialog.innerHTML=`<form><div class="case-workflow-dialog-head"><div><div class="eyebrow">${esc(item.clientName)}</div><h3 id="case-workflow-dialog-title">${title}</h3></div><button type="button" class="case-workflow-dialog-close" data-cwf-close aria-label="Close workflow dialog" title="Close dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div><div class="case-workflow-fields">${fields}</div><p data-cwf-error role="alert"></p><div class="case-workflow-dialog-actions"><button type="button" class="ghost-btn" data-cwf-close>Cancel</button><button class="solid-btn" type="submit">${submit}</button></div></form>`;
     document.body.append(dialog);
     let saving=false;
     const requestId=crypto.randomUUID();
+    const syncPayments=(showErrors=false)=>{
+      if(action!=="record-payment")return;
+      const rows=[...dialog.querySelectorAll("[data-cwf-payment-row]")];
+      const seen=new Set(w.payments.map(p=>String(p.proof||"").trim().toUpperCase()).filter(Boolean));
+      const receipts=[];
+      let entered=0,credited=0,invalid=false;
+      rows.forEach((row,index)=>{
+        const number=index+1, cells=[...row.querySelectorAll("input")], values=cells.map(cell=>cell.value.trim());
+        row.querySelector("[data-cwf-payment-number]").textContent=String(number);
+        const remove=row.querySelector("[data-cwf-remove-payment]");
+        remove.disabled=rows.length===1;
+        remove.setAttribute("aria-label","Remove receipt row "+number);
+        const status=row.querySelector("[data-cwf-payment-error]");
+        status.id="cwf-payment-error-"+number;
+        cells.forEach((cell,i)=>{
+          cell.setAttribute("aria-label",["NTPN","Payment date","Amount"][i]+" row "+number);
+          cell.setAttribute("aria-describedby",status.id);
+          cell.removeAttribute("aria-invalid");
+        });
+        const errors=[];
+        if(values.some(Boolean)){
+          const ntpn=values[0].toUpperCase(),paidDate=iso(values[1]);
+          let value=0;
+          const flag=(i,message)=>{cells[i].setAttribute("aria-invalid","true");errors.push(message);};
+          if(ntpn&&!/^[A-Z0-9]{16}$/.test(ntpn))flag(0,"NTPN: enter 16 letters or numbers.");
+          else if(ntpn&&seen.has(ntpn))flag(0,"Duplicate NTPN.");
+          else if(ntpn)seen.add(ntpn);
+          const parsed=Date.parse(paidDate+"T00:00:00Z");
+          if(!/^\d{4}-\d{2}-\d{2}$/.test(paidDate)||!Number.isFinite(parsed)||new Date(parsed).toISOString().slice(0,10)!==paidDate)
+            flag(1,"Enter a valid date.");
+          else if(paidDate>today()||earliest&&paidDate<earliest)flag(1,"Date must be between BA / SKP and today.");
+          try{value=rupiahAmount(values[2]);if(!value)throw Error();}catch{flag(2,"Enter an amount above zero.");}
+          entered+=value;
+          if(!errors.length){
+            receipts.push({ntpn,date:paidDate,amount:value});
+            if(ntpn)credited+=value;
+          }
+        }
+        if(errors.length)invalid=true;
+        status.textContent=errors.join(" ");
+      });
+      dialog.querySelector("[data-cwf-add-payment]").disabled=rows.length>=maxReceiptRows;
+      const fits=Number.isSafeInteger(entered)&&entered<=unrecorded;
+      dialog.querySelector("[data-cwf-payment-entered]").textContent=Number.isSafeInteger(entered)?money(entered):"Check amounts";
+      dialog.querySelector("[data-cwf-payment-remaining]").textContent=!invalid&&fits?money(outstanding-credited):"—";
+      if(showErrors){
+        if(invalid){dialog.querySelector('[aria-invalid="true"]')?.focus();throw Error("Correct the highlighted receipt cells.");}
+        if(!fits)throw Error("The total exceeds the amount available for new receipts.");
+        if(!receipts.length)throw Error("Enter at least one receipt.");
+      }
+      return receipts;
+    };
     const syncProducts=()=>{
       if(action!=="record-result")return;
       const rows=[...dialog.querySelectorAll("[data-cwf-product]")];
@@ -139,6 +221,18 @@
     dialog.addEventListener("click",event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}});
     dialog.addEventListener("click",event=>{
       if(saving)return;
+      if(event.target.closest("[data-cwf-add-payment]")){
+        const list=dialog.querySelector("[data-cwf-payment-rows]");
+        if(list.children.length>=maxReceiptRows)return;
+        list.insertAdjacentHTML("beforeend",paymentRow());
+        syncPayments();list.lastElementChild.querySelector("input").focus();
+      }
+      const removePayment=event.target.closest("[data-cwf-remove-payment]");
+      if(removePayment){
+        const row=removePayment.closest("[data-cwf-payment-row]");
+        if(row.parentElement.children.length===1)return;
+        row.remove();syncPayments();dialog.querySelector("[data-cwf-add-payment]").focus();
+      }
       if(event.target.closest("[data-cwf-add-product]")){
         const body=dialog.querySelector("[data-cwf-products]");if(body.children.length>=taxCatalog.maxProducts)return;
         body.insertAdjacentHTML("beforeend",productRow());syncProducts();body.lastElementChild.querySelector("select").focus();
@@ -155,17 +249,52 @@
       }
       syncProducts();
     });
-    dialog.addEventListener("input",()=>{if(!saving)syncProducts();});
+    dialog.addEventListener("input",event=>{
+      if(saving)return;
+      if(event.target.matches("[data-receipt-column]")){
+        dialog.querySelector("[data-cwf-error]").textContent="";
+        syncPayments();
+      }else syncProducts();
+    });
+    dialog.addEventListener("paste",event=>{
+      if(!event.target.matches("[data-receipt-column]"))return;
+      if(saving){event.preventDefault();return;}
+      const value=event.clipboardData?.getData("text/plain")||"";
+      if(!/[\t\r\n]/.test(value))return;
+      event.preventDefault();
+      const cells=value.replace(/\r\n?/g,"\n").replace(/\n+$/,"").split("\n").map(line=>line.split("\t"));
+      const body=dialog.querySelector("[data-cwf-payment-rows]");
+      const row=event.target.closest("tr").sectionRowIndex,col=Number(event.target.dataset.receiptColumn);
+      const error=dialog.querySelector("[data-cwf-error]");
+      if(row+cells.length>maxReceiptRows||cells.some(line=>line.length+col>3)){
+        error.textContent="Paste up to 50 rows using the NTPN, payment date and amount columns, starting in the matching cell.";
+        return;
+      }
+      while(body.rows.length<row+cells.length)body.insertAdjacentHTML("beforeend",paymentRow());
+      cells.forEach((line,i)=>line.forEach((value,j)=>{body.rows[row+i].querySelector(`[data-receipt-column="${col+j}"]`).value=value.trim();}));
+      error.textContent="";
+      syncPayments();
+    });
+    dialog.addEventListener("keydown",event=>{
+      if(event.key!=="Enter"||!event.target.matches("[data-receipt-column]")||event.isComposing)return;
+      event.preventDefault();
+      if(saving)return;
+      const row=event.target.closest("tr"),body=row.parentElement;
+      if(!row.nextElementSibling&&body.rows.length<maxReceiptRows){body.insertAdjacentHTML("beforeend",paymentRow());syncPayments();}
+      row.nextElementSibling?.querySelector(`[data-receipt-column="${event.target.dataset.receiptColumn}"]`)?.focus();
+    });
     dialog.querySelector("form").addEventListener("submit",async event=>{
       event.preventDefault();if(saving)return;
       const error=dialog.querySelector("[data-cwf-error]");error.textContent="";
       try{
         const form=new FormData(event.target),command={type:action,requestId};
-        for(const [name,value] of form)if(!/^(?:amount|period|revise|tax|customTax)-/.test(name))command[name]=String(value).trim();
-        const iso=value=>{const m=String(value||"").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`:String(value||"");};
+        for(const [name,value] of form)if(!/^(?:amount|period|revise|tax|customTax|receipt)-/.test(name))command[name]=String(value).trim();
         for(const name of ["date","paymentTarget","revisionTarget"])if(command[name])command[name]=iso(command[name]);
         if(action==="record-result")command.products=[...dialog.querySelectorAll("[data-cwf-product]")].map(row=>{const i=row.dataset.cwfProduct,tax=form.get(`tax-${i}`);return {tax,...(tax===taxCatalog.otherValue?{customTax:form.get(`customTax-${i}`)}:{}),period:form.get(`period-${i}`),amount:rupiahAmount(form.get(`amount-${i}`)),revise:form.has(`revise-${i}`)};});
-        if(action==="record-payment"){command.amount=rupiahAmount(form.get("amount"));command.verified=form.has("verified");command.scheduleId=key;}
+        if(action==="record-payment"){
+          command.receipts=syncPayments(true);
+          command.scheduleId=key;
+        }
         if(action==="verify-payment")command.paymentId=key;
         if(action==="record-filing")command.productId=key;
         setSaving(true);
@@ -174,6 +303,7 @@
       }catch(e){error.textContent=e.message||"Not saved. Your database values are unchanged.";setSaving(false);}
     });
     syncProducts();
+    syncPayments();
     dialog.showModal();
   }
   document.addEventListener("click",event=>{
