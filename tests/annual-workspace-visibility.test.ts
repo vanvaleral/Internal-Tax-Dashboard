@@ -16,7 +16,13 @@ test("central menu visibility hides both stable annual sheets before rendering a
     const state = { currentView: "matrix-view", operationsMode: "annual", annualTeam: "accounting" };
     const apply = w.Function("state", "IS_OFFLINE_DEMO", "IS_ANNUAL_SHEET_PREVIEW", "IS_CASES_FULLSCREEN", `${visibility}; return applyViewVisibility;`)(state, false, false, false);
     api.render(root, state); const acc = w.document.querySelector("iframe");
+    const header = root.querySelector(".annual-sheet-heading");
+    assert.equal(header.children.length, 2);
+    assert.ok(header.querySelector('.ops-mode-tabs [data-operations-mode="annual"][aria-pressed="true"]'));
+    assert.ok(header.querySelector('.workspace-tabs [data-annual-team="accounting"][aria-pressed="true"]'));
+    assert.equal(header.querySelector(".submenu-secondary-row"), null);
     state.annualTeam = "tax"; api.render(root, state); const tax = w.document.querySelectorAll("iframe")[1];
+    assert.ok(root.querySelector('[data-annual-team="tax"][aria-pressed="true"]'));
     tax.contentDocument.open(); tax.contentDocument.write("<!doctype html><html><body></body></html>"); tax.contentDocument.close();
     const draft = tax.contentDocument.createElement("input"); draft.value = "Unfinished new client"; tax.contentDocument.body.append(draft);
     const originalSrc = tax.src;

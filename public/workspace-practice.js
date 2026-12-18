@@ -61,6 +61,20 @@
   };
   const getPhotoGuide = (view,topic) => photoGuides[view + ":" + topic] || photoGuides[view];
   const getGuide = (view,topic) => getPhotoGuide(view,topic) || guides[view + ":" + topic] || guides[view];
+  const overviewTitle = "Kenali menu Tax Dashboard";
+  const overview = [
+    ["matrix-view","Operations","Untuk pekerjaan rutin. Pekerjaan Bulanan memantau kewajiban, pembayaran, pelaporan, dan klaim. Pekerjaan Tahunan punya lembar terpisah untuk tim Akuntansi dan Pajak.","overview-operations"],
+    ["cases-view","Cases","Untuk kasus yang tidak rutin. Catat Himbauan atau Pemeriksaan dan tindak lanjutnya. Gunakan SKP & STP untuk ketetapan dan tagihan, serta Penalty Removal untuk memantau pengurangan sanksi.","overview-cases"],
+    ["my-work-view","My Work","Untuk mengatur tugas harian, subtugas, tenggat, dan pengingat. Tautkan tugas ke kasus jika hasilnya perlu tercatat di lini masa kasus.","work-add"],
+    ["client-management-view","Clients","Untuk mencari dan mengelola data induk klien. Cek kategori Kontrak, On Demand, Free of Charge, atau Inactive. Proposal dan pemantauan kontrak juga ada di sini.","overview-clients"],
+    ["dashboard-view","Management","Untuk memantau KPI, pertumbuhan klien, portofolio, dan laporan tim. Sesuai hak akses, gunakan juga PIC Access dan PIC Features, Structure, User Activity, Team Review, Recognition, atau Notifications.","overview-management"],
+    ["allocation-view","Allocation","Untuk melihat pembagian klien per PIC dan membandingkan penugasan saat ini dengan usulan. Draf Next PIC belum mengubah penugasan; pengguna berwenang dapat menerapkannya.","overview-allocation"],
+    ["profile-view","Profile","Untuk melihat profil dan cakupan kerja Anda. Client List menampilkan klien dalam cakupan Anda. Notification History membuka kembali pemberitahuan lama.","overview-profile"],
+    ["announcement-view","Pusat Notifikasi","Untuk membaca pengingat, pemberitahuan, dan undangan. Buka dari tombol Notification di bagian atas, atau Alerts di ponsel jika tersedia.","overview-notifications"],
+    ["settings","Pengaturan","Buka ikon roda gigi untuk mengubah bahasa, tema, dan pengaturan notifikasi. Panduan Semua Menu tetap bisa dibuka dari sini meski tombol mengambang disembunyikan.","overview-settings"]
+  ];
+  const overviewSlides = available => overview.filter(([view]) => view === "settings" || !available || available.includes(view))
+    .map(([,label,hint,file]) => [overviewTitle,label,hint,file]);
   let dialog;
 
   function illustration(path,label) {
@@ -92,13 +106,14 @@
     return node;
   }
 
-  function open(view,topic,returnTo,spotlight) {
+  function open(view,topic,returnTo,spotlight,{general = false,availableMenus} = {}) {
     const guide = getGuide(view,topic);
-    if (!guide || dialog) return;
-    const [title,sections] = guide;
-    const slides = getPhotoGuide(view,topic)
+    if (dialog || !guide && !general) return;
+    const [title,sections] = guide || ["",[]];
+    const localSlides = getPhotoGuide(view,topic)
       ? sections.map(([label,hint,file]) => [title,label,hint,file])
       : sections.flatMap(([,path,controls]) => controls.map(([label,hint]) => [path,label,hint]));
+    const allSlides = overviewSlides(availableMenus);
     let index = 0;
     let narration;
     dialog = el("dialog","",document.body);
@@ -106,7 +121,8 @@
     dialog.lang = "id";
     dialog.setAttribute("aria-labelledby","practice-title");
     const header = el("header","",dialog);
-    el("h2",title,header).id = "practice-title";
+    const heading = el("h2","",header);
+    heading.id = "practice-title";
     let afterClose;
     function finish() {
       if (typeof dialog.close === "function") dialog.close();
@@ -121,32 +137,50 @@
     }
     const tools = el("div","",header);
     tools.className = "illustration-toolbar";
-    if (spotlight) control("Sorot menu",tools,() => { afterClose = spotlight; finish(); },false,"focus");
+    const focus = spotlight && control("Sorot menu",tools,() => { afterClose = spotlight; finish(); },false,"focus");
     control("Tutup",tools,finish,false,"close");
     dialog.addEventListener("close",cleanup,{once:true});
     const body = el("section","",dialog);
     body.className = "practice-workspace";
-    function draw() {
+    const modes = el("div","",body);
+    modes.className = "practice-guide-modes";
+    modes.setAttribute("role","group");
+    modes.setAttribute("aria-label","Jenis panduan");
+    const menuButton = guide && control("Menu ini",modes,() => { if (general) { general = false; index = 0; draw(); } });
+    const allButton = control("Semua menu",modes,() => { if (!general) { general = true; index = 0; draw(); } });
+    const picker = el("select","",modes);
+    picker.setAttribute("aria-label","Pilih menu dalam panduan");
+    allSlides.forEach(([,label],i) => { const option = el("option",label,picker); option.value = String(i); });
+    picker.onchange = () => { index = Number(picker.value); draw(false); };
+    const slide = el("div","",body);
+    function draw(focusHeading = true) {
       narration?.reset();
-      body.replaceChildren();
+      const slides = general ? allSlides : localSlides;
+      heading.textContent = general ? overviewTitle : title;
+      if (menuButton) menuButton.setAttribute("aria-pressed",String(!general));
+      allButton.setAttribute("aria-pressed",String(general));
+      picker.hidden = !general;
+      picker.value = String(index);
+      if (focus) focus.hidden = general;
+      slide.replaceChildren();
       const [path,label,instruction,file] = slides[index];
-      el("p","LANGKAH " + (index + 1) + " DARI " + slides.length,body).className = "workspace-guide-progress";
-      const headline = el("h3",label,body);
+      el("p",(general ? "MENU " : "LANGKAH ") + (index + 1) + " DARI " + slides.length,slide).className = "workspace-guide-progress";
+      const headline = el("h3",label,slide);
       headline.tabIndex = -1;
-      const figure = el("figure","",body);
+      const figure = el("figure","",slide);
       figure.className = file ? "guide-illustration guide-screenshot" : "guide-illustration";
       const img = el("img","",figure);
       img.src = file ? "./guide-screens/" + file + ".jpg" : illustration(path,label);
       img.alt = path + ". Kontrol yang disorot: " + label + ".";
       el("figcaption",instruction,figure);
-      const nav = el("div","",body); nav.className = "illustration-toolbar illustration-footer";
+      const nav = el("div","",slide); nav.className = "illustration-toolbar illustration-footer";
       control("Sebelumnya",nav,() => { index--; draw(); },false,"left").disabled = index === 0;
       const audio = el("div","",nav); audio.className = "workspace-guide-audio";
       narration = window.WorkspaceGuideAudio?.attach(audio,() => instruction);
       control(index === slides.length - 1 ? "Selesai" : "Berikutnya",nav,() => {
         if (index === slides.length - 1) finish(); else { index++; draw(); }
       },true,index === slides.length - 1 ? "check" : "right");
-      headline.focus({preventScroll:true});
+      if (focusHeading) headline.focus({preventScroll:true});
       narration?.play();
     }
     if (typeof dialog.showModal === "function") dialog.showModal(); else dialog.setAttribute("open","");

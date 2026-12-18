@@ -228,8 +228,13 @@ Master and Allocation unchanged. Cases feature restrictions still apply.
 
 Spreadsheet changes save on leaving an input or choosing a dropdown value.
 Writes are serialized per case using the last confirmed `updated_at` version.
-Other rows may save independently. Pending values are visibly marked and are not
-published to the operational record before server confirmation. Failed edits
+Other rows may save independently. Pending values have a colored cell marker
+and are not published to the operational record before server confirmation.
+Text and date cells remain editable, including the cell currently saving. Older
+responses do not remove the marker for a newer edit or replace text that is still
+being typed. Rebuilding the sheet restores the active draft and caret where the
+field is still editable. Client linkage and PIC controls remain protected while
+their assignments are being saved. Failed edits
 revert to the confirmed value and show an inline error, without a silent local
 business-data fallback. A version conflict requires refreshing before retrying;
 it never overwrites another user's update.

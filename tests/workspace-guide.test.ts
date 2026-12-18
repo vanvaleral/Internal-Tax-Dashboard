@@ -131,7 +131,7 @@ test("screenshot guides explain actual controls without mock data entry or netwo
     assert.match(illustration().alt,/Record SP3P2DK & close case/);
     click("Sebelumnya");
     assert.match(illustration().alt,/Record revised SPT/);
-    assert.equal(cases.querySelector("form,input,select"),null);
+    assert.equal(cases.querySelector("form,input,select:not([hidden])"),null);
     click("Tutup");
     assert.equal(doc.activeElement,launch);
     const tasks = open("my-work-view");
@@ -160,5 +160,52 @@ test("screenshot guides explain actual controls without mock data entry or netwo
     assert.match(illustration().src,/^data:image\/svg\+xml,/);
     click("Tutup");
     assert.equal(w.localStorage.length,0);
+  } finally { w.close(); }
+});
+
+test("general guide works from a contextual guide and settings without changing the current page", () => {
+  const dom = new JSDOM("<body><section id='cases-view'></section><button id='settings-guide'>Buka panduan semua menu</button></body>",{url:"https://dashboard.test/demo.html",runScripts:"outside-only"});
+  const w = dom.window as any, doc = w.document;
+  try {
+    const speech = installSpeech(w);
+    w.eval(practice); w.eval(script);
+    const update = (enabled:boolean, availableMenus?:string[]) => w.WorkspaceGuide.update({
+      view:"cases-view",userId:"overview-test",ready:true,available:true,enabled,availableMenus
+    });
+    const button = (label:string) => [...doc.querySelectorAll(".workspace-practice button")].find(
+      (node:HTMLButtonElement) => (node.getAttribute("aria-label") || node.textContent) === label
+    );
+    const heading = () => doc.querySelector(".workspace-practice h3").textContent;
+    const picker = () => doc.querySelector(".practice-guide-modes select");
+    const launch = doc.getElementById("workspace-guide-launch");
+    update(true);
+    launch.click();
+    assert.equal(heading(),"Add Case");
+    button("Semua menu").click();
+    assert.equal(heading(),"Operations");
+    const labels = [...picker().options].map((option:any)=>option.textContent);
+    assert.deepEqual(labels,["Operations","Cases","My Work","Clients","Management","Allocation","Profile","Pusat Notifikasi","Pengaturan"]);
+    for (let i=0;i<labels.length;i++) {
+      picker().value = String(i);
+      picker().dispatchEvent(new w.Event("change"));
+      assert.equal(heading(),labels[i]);
+      const image = new URL(doc.querySelector(".guide-screenshot img").src);
+      assert.equal(isPublicUiAsset(image.pathname,"GET"),true);
+      assert.equal(readFileSync(new URL("../public" + image.pathname,import.meta.url)).readUInt16BE(0),0xffd8);
+      assert.equal(speech.spoken.at(-1)?.lang,"id-ID");
+    }
+    button("Menu ini").click(); assert.equal(heading(),"Add Case");
+    button("Tutup").click();
+    assert.equal(doc.activeElement,launch);
+    const settings = doc.getElementById("settings-guide");
+    update(false,["cases-view","profile-view"]);
+    assert.equal(launch.hidden,true);
+    w.WorkspaceGuide.openGeneral(settings);
+    assert.equal(heading(),"Cases");
+    assert.deepEqual([...picker().options].map((option:any)=>option.textContent),["Cases","Profile","Pengaturan"]);
+    assert.equal(w.location.pathname,"/demo.html");
+    assert.ok(doc.getElementById("cases-view"));
+    button("Tutup").click();
+    assert.equal(doc.activeElement,settings);
   } finally { w.close(); }
 });

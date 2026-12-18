@@ -6,8 +6,8 @@ ulang kapan saja; tidak ada panduan yang terbuka otomatis. Penanda ini disimpan
 per akun di browser, bukan di Supabase.
 
 Untuk menyembunyikan tombol, buka **Pengaturan** dan matikan **Tampilkan tombol
-Panduan**. Pengaturan ini juga menutup panduan yang sedang terbuka dan dapat
-dinyalakan kembali dari tempat yang sama.
+Panduan**. Gunakan **Buka panduan semua menu** di Pengaturan untuk membuka
+panduan umum tanpa menyalakan kembali tombol mengambang.
 
 Teks Bahasa Indonesia berada di objek `guides` dalam
 `public/workspace-guide.js`. Setiap langkah berisi pemilih elemen, judul, dan
@@ -21,7 +21,10 @@ Untuk menambah panduan khusus tab, tambahkan entri dengan format
 Panduan tidak membuka menu, mengeklik kontrol, atau menyimpan data sendiri.
 Perubahan panduan tidak memerlukan migrasi database.
 
-Tombol **Panduan** langsung membuka galeri bergambar. Setiap gambar menyorot
+Tombol **Panduan** langsung membuka galeri bergambar pada **Menu ini**. Pilih
+**Semua menu** untuk melihat fungsi setiap menu utama yang dapat diakses akun,
+termasuk Pusat Notifikasi dan Pengaturan, tanpa berpindah dari halaman kerja.
+Pilih menu dari daftar atau jelajahi dengan panah. Setiap gambar menyorot
 satu kontrol dengan satu instruksi, dan panah kiri atau kanan berpindah gambar.
 Ikon **Sorot menu** membuka panduan yang meredupkan area lain di dashboard. Materi galeri
 berada di `public/workspace-practice.js`. Setiap halaman menjelaskan di mana

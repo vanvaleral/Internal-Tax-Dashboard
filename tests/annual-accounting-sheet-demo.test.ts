@@ -31,6 +31,25 @@ function loadDemo(team = "accounting", search = "") {
   return { dom, w, api, cell, choose, key, actAs, paste };
 }
 
+test("Annual worksheets keep view instructions inside the collapsed Help panel", () => {
+  for (const team of ["accounting", "tax"]) {
+    const d = loadDemo(team, "fullscreen=1");
+    try {
+      const doc = d.w.document, help = doc.getElementById("help-panel"), button = doc.getElementById("help-button");
+      const instructions = doc.getElementById("control-description");
+      assert.equal(help.contains(instructions), true);
+      assert.equal(help.hidden, true);
+      assert.match(instructions.textContent, team === "tax" ? /One row per SPT subject/ : /segmented bar/);
+      button.click();
+      assert.equal(help.hidden, false);
+      assert.equal(button.getAttribute("aria-expanded"), "true");
+      button.click();
+      assert.equal(help.hidden, true);
+      assert.ok(doc.querySelector(".formula-bar + .grid-scroll"));
+    } finally { d.dom.window.close(); }
+  }
+});
+
 test("Annual currency cells group Indonesian amounts while values, copy/paste and Excel stay numeric", () => {
   for (const team of ["accounting", "tax"]) {
     const d = loadDemo(team);

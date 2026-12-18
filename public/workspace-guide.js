@@ -197,7 +197,7 @@
     if (opened) stop();
     else if (window.WorkspacePractice?.has(context.view,context.topic)) {
       markSeen();
-      window.WorkspacePractice.open(context.view,context.topic,launch,start);
+      window.WorkspacePractice.open(context.view,context.topic,launch,start,{availableMenus:context.availableMenus});
     }
     else start();
   };
@@ -205,7 +205,7 @@
   practice.onclick = () => {
     if (!window.WorkspacePractice) return;
     stop(false);
-    window.WorkspacePractice.open(context.view, context.topic, launch);
+    window.WorkspacePractice.open(context.view,context.topic,launch,start,{availableMenus:context.availableMenus});
   };
   back.onclick = () => { if (index > 0) { index--; showStep(); } };
   next.onclick = () => { if (index >= steps.length - 1) stop(); else { index++; showStep(); } };
@@ -226,6 +226,13 @@
   window.visualViewport?.addEventListener("scroll",queuePlacement);
 
   window.WorkspaceGuide = {
+    openGeneral(trigger) {
+      if (!context.ready || !window.WorkspacePractice) return;
+      stop(false);
+      window.WorkspacePractice.open(context.available ? context.view : "",context.topic,trigger,undefined,{
+        general:true,availableMenus:context.availableMenus
+      });
+    },
     update(nextContext) {
       context = nextContext;
       window.WorkspaceGuideAudio?.setUser(context.userId);

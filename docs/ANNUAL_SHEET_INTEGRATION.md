@@ -16,6 +16,11 @@ Both support PIC filtering, sorting, shared custom columns, year/status filters,
 batch generation and selected-year Excel export. Staff exports include only rows
 they are authorized to read; they are not firm-wide exports.
 
+The embedded Operations header keeps the frequency and team controls together
+and wraps on narrow windows. The worksheet fills the remaining desktop height
+when there is enough room. View-specific instructions are inside **? Help**,
+rather than taking a permanent row above the grid.
+
 The toolbar uses **Add Client** with **Generate Clients** and **Add Ext Client**
 actions. These retain the existing generation review and external work/subject
 forms; newly saved external clients also enter the On Demand registry below.

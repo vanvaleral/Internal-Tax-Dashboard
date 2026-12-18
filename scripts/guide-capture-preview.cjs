@@ -95,6 +95,14 @@ function handler(req,res) {
     if (url.pathname === "/annual-accounting-sheet-demo.html" && !url.searchParams.has("live")) {
       return send(200,"text/html; charset=utf-8",fs.readFileSync(path.join(root,"annual-accounting-sheet-demo.html")));
     }
+    if (url.pathname === "/tax-claim-template.html" && !url.searchParams.has("claimId") && !url.searchParams.has("printId")) {
+      const html = fs.readFileSync(path.join(root,"tax-claim-template.html"),"utf8")
+        .replace("PT EDEN RESTAURANT EVENTS","PT CONTOH PANDUAN")
+        .replaceAll("280.949.176","1.250.000")
+        .replace("800.13.48898.00","000.00.00000.00")
+        .replace("Denny Wijaya","PIC Contoh");
+      return send(200,"text/html; charset=utf-8",html);
+    }
     if (url.pathname === "/annual-accounting-sheet-demo.js") return send(200,"text/javascript",annualScript());
     const ext = path.extname(url.pathname);
     const file = path.resolve(root,"."+url.pathname);

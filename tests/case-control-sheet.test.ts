@@ -82,7 +82,7 @@ async function dashboard(role = "supervisor", savedUi = {}, offline = false, que
   await w.eval(script.replace('window.__casesTest = { state,','window.__casesTest = { resetAssignedPreload:()=>{assignedCasePreloadTimer=null;assignedCasePreloadAttempts.clear();}, scheduleAssignedCasePreload, assignedCasePreloadIds, caseInactivity, refreshCaseActivityAppearance, state,')); await tick();
   const api = w.__casesTest;
   if (!expectBlocked) assert.ok(api, warnings.join("\n") || w.document.body.textContent.slice(-500));
-  return { dom, w, api, rows, writes, reads, warnings, announcements, announcementStatus:(value: string) => { announcementStatus = value; }, delay: () => { delay = true; }, fail: () => { fail = true; }, failCase: (id: string) => { failId = id; }, release: () => { delay = false; hold?.(null); } };
+  return { dom, w, api, rows, writes, reads, warnings, announcements, announcementStatus:(value: string) => { announcementStatus = value; }, delay: () => { delay = true; }, fail: () => { fail = true; }, failCase: (id: string) => { failId = id; }, releaseOne: () => hold?.(null), release: () => { delay = false; hold?.(null); } };
 }
 
 const field = (d: any, id: string, name: string) => d.w.document.querySelector(`[data-case-sheet-id="${id}"][data-case-sheet-field="${name}"]`);
@@ -1069,8 +1069,9 @@ test("typed Cases dates render day-first through save, refresh, Escape, invalid 
     assert.equal(cell.value, "05/11/2026"); assert.equal(d.writes.length, 0);
     cell.value = "12/03/2027"; d.delay();
     const save = d.api.saveCaseSheetCell(cell); await tick();
-    assert.equal(cell.value, "12/03/2027"); assert.equal(cell.disabled, true);
-    assert.equal(cell.closest(".case-sheet-date").querySelector("button").disabled, true);
+    assert.equal(cell.value, "12/03/2027"); assert.equal(cell.disabled, false);
+    assert.equal(cell.getAttribute("aria-busy"), "true");
+    assert.equal(cell.closest(".case-sheet-date").querySelector("button").disabled, false);
     assert.equal(d.api.getRows()[0].letterDate, "2026-11-05");
     d.release(); await save;
     assert.equal(d.writes.at(-1).case.letterDate, "2027-03-12");
@@ -1387,7 +1388,8 @@ test("sheet edits publish only confirmed values, serialize versions, preserve pe
     const record = d.api.getRows().find((row: any) => row.id === "saved-a");
     const subject = field(d, "saved-a", "subject"); subject.value = "First edit";
     d.delay(); const first = d.api.saveCaseSheetCell(subject); await tick();
-    assert.equal(record.subject, "Original"); assert.equal(subject.disabled, true);
+    assert.equal(record.subject, "Original"); assert.equal(subject.disabled, false);
+    assert.equal(subject.hasAttribute("data-saving"), true);
     await d.api.loadSharedCases(true);
     assert.equal(d.api.getRows().find((row: any) => row.id === record.id), record);
     const letter = field(d, "saved-a", "letterNumber"); letter.value = "Second edit";
@@ -1401,6 +1403,49 @@ test("sheet edits publish only confirmed values, serialize versions, preserve pe
     assert.equal(record.subject, "First edit"); assert.equal(currentSubject.value, "First edit");
     assert.match(d.w.document.getElementById("case-sheet-status").textContent, /Not saved.*another user/);
     assert.equal(d.api.state.syncIssues.length, 0, "rolled-back edits must not appear as local pending changes");
+  } finally { d.dom.window.close(); }
+});
+
+test("finishing Tgl Surat does not erase unfinished Tgl Terima or move its caret", async () => {
+  for (const [tab, id] of [["himbauan", "saved-a"], ["pemeriksaan", "saved-d"]]) {
+    const d = await dashboard("supervisor", { casesTab: tab });
+    try {
+      const first = field(d, id, "letterDate"), second = field(d, id, "receivedDate");
+      d.delay(); first.focus(); first.value = "15/12/2026"; second.focus(); await tick();
+      assert.equal(d.writes.length, 1);
+      assert.equal(first.hasAttribute("data-saving"), true);
+      second.value = "17/12/"; second.setSelectionRange(5, 5);
+      d.release(); await tick();
+      assert.equal(second.value, "17/12/");
+      assert.equal(d.w.document.activeElement, second);
+      assert.equal(first.hasAttribute("data-saving"), false);
+      d.api.renderCases();
+      const restored = field(d, id, "receivedDate");
+      assert.equal(d.w.document.activeElement, restored);
+      assert.equal(restored.value, "17/12/");
+      assert.equal(restored.selectionStart, 5);
+      assert.equal(d.writes.length, 1);
+      restored.value = "17/12/2026"; restored.blur(); await tick();
+      assert.equal(d.writes[1].case.receivedDate, "2026-12-17");
+      assert.equal(d.writes[1].version, "v2");
+    } finally { d.dom.window.close(); }
+  }
+});
+
+test("re-editing a pending date keeps the newest value and marker through the older acknowledgement", async () => {
+  const d = await dashboard();
+  try {
+    const date = field(d, "saved-a", "letterDate");
+    d.delay(); date.focus(); date.value = "15/12/2026"; date.blur(); await tick();
+    date.focus(); date.value = "16/12/2026"; date.blur();
+    d.releaseOne(); await tick();
+    assert.equal(d.writes[1].version, "v2");
+    assert.equal(d.writes[1].case.letterDate, "2026-12-16");
+    assert.equal(date.value, "16/12/2026");
+    assert.equal(date.hasAttribute("data-saving"), true);
+    d.release(); await tick();
+    assert.equal(date.hasAttribute("data-saving"), false);
+    assert.equal(d.rows[0].letter_date, "2026-12-16");
   } finally { d.dom.window.close(); }
 });
 

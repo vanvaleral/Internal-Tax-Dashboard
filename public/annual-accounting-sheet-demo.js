@@ -435,8 +435,7 @@
       if (link.dataset.sheetTeam === (taxMode ? "tax" : "accounting")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
     });
     $("control-description").textContent = taxMode ? state.view === "summary" ? "One row per SPT subject. Click a milestone strip for its checklist; linked companies are references, not new Client Master allocations." : state.view === "filing" || state.view === "all" ? "Enter the tax payable amount (0 for nil), payment date / NTPN when payable, and filing date / NTPE before marking Reported or Done." : `${coverageControls[0].title}: click or drag to mark individual milestones. Progress does not automatically check them.` : "Click a segmented bar to adjust its slider (0-12 months from January); move away to restore the segments. NTPE marks Done and moves the row to Complete. Clearing NTPE restores its previous status.";
-    $("control-description").title = $("control-description").textContent;
-    if (state.status === "deleted") { $("control-description").textContent = "Deleted rows are read-only. Click a row number and choose Restore Row to return it to the sheet. Client Master and annual history are unchanged."; $("control-description").title = $("control-description").textContent; }
+    if (state.status === "deleted") $("control-description").textContent = "Deleted rows are read-only. Click a row number and choose Restore Row to return it to the sheet. Client Master and annual history are unchanged.";
     const table = $("annual-grid");
     table.setAttribute("aria-rowcount", visible.length + 2); table.setAttribute("aria-colcount", columns.length + 1);
     let groups = `<th class="row-number"></th><th class="client-column" data-header-group="identity">Annual work / ${state.year || "Year not set"}</th><th colspan="${3 + (liveMode && state.year === 0 ? 1 : 0)}" data-header-group="ownership">Ownership &amp; progress</th>`;

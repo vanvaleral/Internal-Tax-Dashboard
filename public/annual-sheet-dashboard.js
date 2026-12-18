@@ -117,7 +117,7 @@
     loading.innerHTML = '<span class="workspace-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Loading annual workspace...</span>';
     const frame = document.createElement("iframe"); frame.title = `Annual ${team === "tax" ? "Tax" : "Accounting"} control sheet`; frame.className = "annual-sheet-frame";
     frame.src = `./annual-accounting-sheet-demo.html?embedded=1&live=1${team === "tax" ? "&team=tax" : ""}${expectedUserId ? `&account=${encodeURIComponent(expectedUserId)}` : ""}&theme=${appearance.theme}&accent=${encodeURIComponent(appearance.accent)}`;
-    frame.style.cssText = "display:block;width:100%;height:max(580px,calc(100dvh - 235px));border:0";
+    frame.style.cssText = "display:block;width:100%;height:var(--annual-frame-height,max(580px,calc(100dvh - 235px)));border:0";
     frame.addEventListener("load", () => frame.contentWindow.postMessage({ type: "workspace:status" }, location.origin));
     section.append(frame, loading); document.querySelector("main.main").append(section);
     const sheet = { frame, section, loading, activated: false, ready: false, directoryToken: "" }; sheets.set(team, sheet); return sheet;
@@ -144,7 +144,7 @@
     const team = state.annualTeam === "tax" ? "tax" : "accounting";
     ensure(team);
     const header = document.createElement("section"); header.className = "panel annual-sheet-heading";
-    header.innerHTML = `<div class="toolbar"><div class="ops-mode-tabs"><button class="ghost-btn" data-operations-mode="monthly">Monthly Compliance</button><button class="solid-btn" data-operations-mode="annual">Annual Compliance</button></div></div><div class="toolbar submenu-secondary-row"><div class="workspace-tabs submenu-secondary" role="group" aria-label="Annual compliance team"><button class="${team === "accounting" ? "solid-btn" : "ghost-btn"}" data-annual-team="accounting">Accounting Team</button><button class="${team === "tax" ? "solid-btn" : "ghost-btn"}" data-annual-team="tax">Tax Team</button></div><span class="annual-sheet-connected">Shared annual workspace</span></div>`;
+    header.innerHTML = `<div class="ops-mode-tabs" role="group" aria-label="Compliance frequency"><button class="ghost-btn" data-operations-mode="monthly" aria-pressed="false">Monthly Compliance</button><button class="solid-btn" data-operations-mode="annual" aria-pressed="true">Annual Compliance</button></div><div class="workspace-tabs submenu-secondary" role="group" aria-label="Annual compliance team"><button class="${team === "accounting" ? "solid-btn" : "ghost-btn"}" data-annual-team="accounting" aria-pressed="${team === "accounting"}">Accounting Team</button><button class="${team === "tax" ? "solid-btn" : "ghost-btn"}" data-annual-team="tax" aria-pressed="${team === "tax"}">Tax Team</button></div>`;
     root.replaceChildren(header); syncVisibility(state);
   }
   window.addEventListener("message", event => {

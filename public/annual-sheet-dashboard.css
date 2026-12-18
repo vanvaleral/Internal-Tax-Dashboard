@@ -1,5 +1,12 @@
 .annual-sheets-enabled .annual-sheet-container{width:100%;max-width:var(--workspace-width);min-width:0}
 .annual-sheets-enabled .annual-sheet-container[hidden]{display:none!important}
-.annual-sheets-enabled .annual-sheet-frame{display:block;width:100%;height:max(580px,calc(100dvh - 235px));border:0;background:transparent;border-radius:12px}
-.annual-sheet-heading{margin-bottom:10px}
-.annual-sheet-connected{font-size:11px;color:var(--muted)}
+.annual-sheets-enabled .annual-sheet-frame{background:transparent;border-radius:12px}
+.panel.annual-sheet-heading{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:7px 10px;border-radius:14px}
+.annual-sheet-heading .ops-mode-tabs > button{min-height:30px;padding:5px 11px;font-size:11px}
+@media (min-width:901px) and (min-height:700px){
+  .annual-sheets-enabled .shell:has(.annual-sheet-container:not([hidden])){height:100dvh;align-items:stretch}
+  .annual-sheets-enabled .main:has(> .annual-sheet-container:not([hidden])){display:flex;flex-direction:column;align-items:center;min-height:0;gap:8px}
+  .annual-sheets-enabled .main:has(> .annual-sheet-container:not([hidden])) > :not(.annual-sheet-container){flex:0 0 auto}
+  .annual-sheets-enabled .main:has(> .annual-sheet-container:not([hidden])) > #feature-notice-root:empty{display:none}
+  .annual-sheets-enabled .annual-sheet-container:not([hidden]){--annual-frame-height:100%;flex:1;min-height:0}
+}
