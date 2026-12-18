@@ -2313,20 +2313,17 @@
       background: rgba(255, 255, 255, 0.86);
     }
 
-    .matrix-ops-guide {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 10px;
-      margin-top: 8px;
-      font-size: 11px;
-      line-height: 1.4;
-      color: var(--muted);
-    }
-
-    .matrix-ops-guide strong {
-      color: var(--ink);
-      font-weight: 700;
-    }
+    .panel.monthly-ops-heading { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:7px 10px; border-radius:14px; }
+    .monthly-ops-heading > .toolbar { display:contents; }
+    .monthly-ops-heading .ops-mode-tabs > button { min-height:30px; padding:5px 11px; font-size:11px; }
+    .monthly-ops-heading .toolbar-right { flex-wrap:wrap; gap:6px; }
+    .monthly-ops-heading .field { min-height:30px; padding:4px 7px; }
+    .monthly-ops-heading #generate-monthly-tax-pic { max-width:160px; }
+    .monthly-ops-heading .toolbar-right > button { min-height:30px; padding:5px 10px; font-size:11px; }
+    .panel.monthly-queue-panel { padding-block:8px; }
+    .monthly-queue-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin-bottom:6px; }
+    .monthly-queue-head .filter-input { margin-inline-start:auto; width:min(100%,270px); min-width:0; min-height:32px; padding:5px 9px; font-size:11px; }
+    .monthly-queue-panel .compact-toolbar { gap:6px 10px; margin-bottom:6px; }
 
     .ops-mode-tabs {
       display: flex;
@@ -8331,7 +8328,7 @@
 
       root.innerHTML = safeHtml(`
         <div class="workspace-frame workspace-operations">
-          <section class="panel">
+          <section class="panel${state.operationsMode === "monthly" ? " monthly-ops-heading" : ""}">
             <div class="toolbar">
               <div class="ops-mode-tabs">
                 <button class="${state.operationsMode === "monthly" ? "solid-btn" : "ghost-btn"}" data-operations-mode="monthly">Monthly Compliance</button>
@@ -8343,7 +8340,7 @@
                 <span class="pill ${state.operationsMode === "monthly" ? (completedHiddenCount ? "warning" : "accent") : (annualPendingCount ? "warning" : "accent")}">${state.operationsMode === "monthly" ? `${completedHiddenCount} completed hidden` : `${annualPendingCount} still open`}</span>
               </div>
             </div>
-            <div class="toolbar submenu-secondary-row">
+            <div class="toolbar${state.operationsMode === "monthly" ? "" : " submenu-secondary-row"}">
               <div class="workspace-tabs submenu-secondary" role="group" aria-label="${state.operationsMode === "monthly" ? "Monthly compliance views" : "Annual compliance team"}">
                 ${state.operationsMode === "monthly" ? `
                   <button class="${state.operationsTab === "active" ? "solid-btn" : "ghost-btn"}" data-operations-tab="active">Active Queue</button>
@@ -8360,17 +8357,14 @@
           </section>
 
           ${state.operationsMode === "monthly" && state.operationsTab === "active" ? `
-            <section class="panel">
-              <div class="section-title">
-                <div>
-                  <h3>Active Queue</h3>
-                  <p>Review current client obligations and update progress directly in the control sheet.</p>
-                </div>
+            <section class="panel monthly-queue-panel">
+              <div class="monthly-queue-head">
+                <h3>Active Queue</h3>
+                <input id="query-input" class="filter-input" type="text" aria-label="Search active queue" placeholder="Search client, PIC, notes, claim status" value="${escapeAttr(state.filters.query)}" />
               </div>
 
               <div class="toolbar compact-toolbar">
                 <div class="toolbar-left">
-                  <input id="query-input" class="filter-input" type="text" placeholder="Search client, PIC, notes, claim status" value="${state.filters.query}" />
                   <select id="monthly-period-filter" class="filter-select">
                     <option value="">Select generated month</option>
                     ${monthlyPeriodOptions().map((period) => `<option value="${period}" ${state.filters.period === period ? "selected" : ""}>${period}</option>`).join("")}
@@ -8391,13 +8385,6 @@
                 <div class="toolbar-right">
                   ${state.monthlyEditMode ? `<span class="pill ${selectedMonthlyRows.size ? "warning" : "neutral"}">${selectedMonthlyRows.size} selected</span><button class="solid-btn danger" data-delete-monthly-rows="yes" ${selectedMonthlyRows.size ? "" : "disabled"}>${deleteIcon()}Delete</button><button class="ghost-btn" data-toggle-monthly-edit="yes">Cancel</button>` : `<button class="ghost-btn" data-toggle-monthly-edit="yes">Edit Mode</button>`}
                 </div>
-              </div>
-
-              <div class="matrix-ops-guide">
-                <span><strong>DATA</strong> = request / receive status</span>
-                <span><strong>Tax cells</strong> = obligation progress snapshot</span>
-                <span><strong>Expand row</strong> = payable, payment date, NTPN, reported</span>
-                <span><strong>Goal</strong> = scan across clients as fast as Excel</span>
               </div>
 
               ${state.activeMonthlyPeriod ? `` : `<div class="empty-state">No monthly period has been generated. Choose a month above and select <strong>Generate Month</strong> when the tax team is ready to begin.</div>`}

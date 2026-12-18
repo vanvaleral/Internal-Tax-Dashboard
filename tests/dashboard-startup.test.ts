@@ -207,6 +207,15 @@ test("shared submenu presentation preserves primary and nested navigation withou
     assert.ok(d.w.document.querySelector('link[href="submenu-tabs.css"]'));
     assert.equal(d.w.document.querySelectorAll('.workspace-operations .ops-mode-tabs button').length, 2);
     assert.equal(d.w.document.querySelectorAll('.workspace-operations .submenu-secondary [data-operations-tab]').length, 4);
+    const monthlyHeader = d.w.document.querySelector(".monthly-ops-heading");
+    assert.ok(monthlyHeader.querySelector(".ops-mode-tabs"));
+    assert.ok(monthlyHeader.querySelector("[data-generate-monthly-period]"));
+    assert.equal(monthlyHeader.querySelector(".submenu-secondary-row"),null);
+    const queue = d.w.document.querySelector(".monthly-queue-panel");
+    assert.equal(queue.querySelector(".monthly-queue-head h3 + #query-input")?.getAttribute("aria-label"),"Search active queue");
+    assert.ok(queue.querySelector("#monthly-period-filter"));
+    assert.equal(queue.querySelector(".matrix-ops-guide"),null);
+    assert.doesNotMatch(queue.textContent,/Review current client obligations|scan across clients as fast as Excel/);
     d.w.document.querySelector('[data-operations-tab="history"]').click();
     assert.ok(d.w.document.querySelector('.submenu-secondary [data-operations-tab="history"].solid-btn'));
     d.w.document.querySelector('[data-operations-mode="annual"]').click();
