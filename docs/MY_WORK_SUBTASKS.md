@@ -9,7 +9,8 @@ device. The sound acknowledges the check, not database confirmation. Unchecking,
 refreshing and background saves are silent. Playback depends on browser and
 device sound settings and never blocks saving.
 
-Settings offers Bell, Soft Chime, Glass, Mute, and a preview. A custom MP3,
+Settings offers Bell, Soft Chime, Glass, Checkmark Ping, Mute, and a preview.
+Checkmark Ping is an original synthesized completion cue. A custom MP3,
 WAV, OGG or M4A clip must be playable in the browser and no longer than
 5 seconds or larger than 512 KB. Sound settings and clips are stored separately
 from work data, per signed-in account in the current browser only.

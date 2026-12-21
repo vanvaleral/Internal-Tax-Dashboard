@@ -76,13 +76,16 @@ test("mute and presets persist per account, and a valid uploaded sound plays aft
   controls.save({ choice:"glass", clip:"", name:"" });
   await init(windowMock, "user-a").play();
   assert.deepEqual(frequencies, [1175, 1568]);
+  controls.save({ choice:"ping", clip:"", name:"" });
+  assert.equal(await init(windowMock, "user-a").play(), true);
+  assert.deepEqual(frequencies.slice(-3), [698, 1047, 2094]);
   const file = { name:"test.wav", size:3, arrayBuffer:async () => Uint8Array.of(1, 2, 3).buffer };
   await controls.upload({ ...file, size:600_000 });
   assert.equal(decoded, 0);
   duration = 8;
   await controls.upload(file);
   assert.match(controls.status(), /5 seconds/);
-  assert.equal(controls.get().choice, "glass");
+  assert.equal(controls.get().choice, "ping");
   duration = 1;
   await controls.upload(file);
   assert.equal(controls.get().choice, "custom");

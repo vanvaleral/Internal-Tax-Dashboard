@@ -84,7 +84,7 @@ test("Settings offers completion sound choices, preview and a separate saved pre
     const doc = d.w.document;
     doc.querySelector("[data-open-appearance-settings]").click();
     const choice = doc.getElementById("my-work-sound-choice");
-    assert.deepEqual(Array.from(choice.options, (option: HTMLOptionElement) => option.value), ["bell", "soft", "glass", "mute"]);
+    assert.deepEqual(Array.from(choice.options, (option: HTMLOptionElement) => option.value), ["bell", "soft", "glass", "ping", "mute"]);
     assert.equal(doc.getElementById("my-work-sound-upload").accept, ".mp3,.wav,.ogg,.m4a");
     choice.value = "mute";
     choice.dispatchEvent(new d.w.Event("change", { bubbles:true }));

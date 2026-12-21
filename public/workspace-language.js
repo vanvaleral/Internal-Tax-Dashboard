@@ -43,6 +43,7 @@
     "Monthly review submitted": "Review Bulanan Dikirim",
     "My Work completion sound": "Suara Tugas Selesai", "Sound": "Suara", "Bell": "Lonceng",
     "Soft Chime": "Denting Lembut", "Glass": "Denting Kaca", "Mute": "Bisukan", "Custom sound": "Suara Kustom",
+    "Checkmark Ping": "Denting Centang",
     "Preview sound": "Coba Suara", "Upload custom sound": "Unggah Suara Kustom", "Remove custom sound": "Hapus Suara Kustom",
     "MP3, WAV, OGG or M4A, up to 5 seconds and 512 KB. Saved in this browser only.": "MP3, WAV, OGG, atau M4A, maksimal 5 detik dan 512 KB. Hanya disimpan di browser ini.",
     "The sound setting could not be saved in this browser.": "Pengaturan suara tidak dapat disimpan di browser ini.",
