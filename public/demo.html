@@ -4493,6 +4493,18 @@
     const CASE_STAGES = ["Waiting Client Docs", "Document Review", "Submission Prep", "Ongoing Review", "Closed"];
     let ALL_PICS = [...new Set([...ACC_PICS, ...TAX_PICS])];
     const DEMO_STORAGE_KEY = `tax-practice-v2:${bootstrapProfile.user.id}`;
+    const MY_WORK_SOUND_KEY = `${DEMO_STORAGE_KEY}:my-work-sound`;
+    const MY_WORK_SOUND_PRESETS = {
+      bell: { label:"Bell", tones:[[880, 0.12, 0.32, 0], [2093, 0.04, 0.18, 0]] },
+      soft: { label:"Soft Chime", tones:[[523, 0.085, 0.26, 0], [784, 0.075, 0.32, 0.10]] },
+      glass: { label:"Glass", tones:[[1175, 0.08, 0.16, 0], [1568, 0.06, 0.20, 0.07]] },
+      mute: { label:"Mute", tones:[] }
+    };
+    const MY_WORK_SOUND_MAX_BYTES = 512 * 1024;
+    const MY_WORK_SOUND_MAX_SECONDS = 5;
+    let myWorkSoundSettings;
+    let myWorkSoundStatus = "";
+    let myWorkSoundUploadPending = false;
     const FAME_ANNOUNCEMENT_STORAGE_KEY = `tax-practice-wall-of-fame-seen-v2:${bootstrapProfile.user.id}`;
     // Never adopt an unowned legacy cache into the currently signed-in account.
     if (!IS_ANNUAL_SHEET_PREVIEW) {
@@ -6785,6 +6797,8 @@
         return;
       }
       const presets = ["#087f8d", "#2563eb", "#0f766e", "#c2410c", "#be185d", "#6d28d9"];
+      const sound = getMyWorkSoundSettings();
+      const settingsScroll = root.querySelector(".appearance-settings")?.scrollTop || 0;
       root.innerHTML = safeHtml(`
         <div class="appearance-settings-backdrop" data-close-appearance-settings="yes"></div>
         <section class="appearance-settings" role="dialog" aria-modal="true" aria-label="Appearance settings">
@@ -6806,9 +6820,26 @@
             <button type="button" class="ghost-btn" data-open-general-guide>Buka panduan semua menu</button>
           </div>
           <div class="appearance-background"><div class="eyebrow">My Work background</div><button class="appearance-upload" data-select-my-work-background="yes">Upload image</button><div class="subline">${state.appearance.myWorkBackground ? "Image applied" : "PNG, JPG, or WebP up to 1.5 MB"}</div>${state.appearance.myWorkBackground ? `<button class="ghost-btn" data-clear-my-work-background="yes">Remove background image</button>` : ""}</div>
+          <div class="appearance-background">
+            <div class="eyebrow">My Work completion sound</div>
+            <div class="inline-controls">
+              <label for="my-work-sound-choice">Sound</label>
+              <select class="field" id="my-work-sound-choice" aria-describedby="my-work-sound-hint">
+                ${Object.entries(MY_WORK_SOUND_PRESETS).map(([key, preset]) => `<option value="${key}" ${sound.choice === key ? "selected" : ""}>${preset.label}</option>`).join("")}
+                ${sound.clip ? `<option value="custom" ${sound.choice === "custom" ? "selected" : ""}>Custom sound</option>` : ""}
+              </select>
+              <button type="button" class="ghost-btn" data-preview-my-work-sound ${sound.choice === "mute" ? "disabled" : ""}>Preview sound</button>
+            </div>
+            <label for="my-work-sound-upload">Upload custom sound</label>
+            <input id="my-work-sound-upload" type="file" accept=".mp3,.wav,.ogg,.m4a" aria-describedby="my-work-sound-hint" ${myWorkSoundUploadPending ? "disabled" : ""} />
+            <p class="subline" id="my-work-sound-hint">MP3, WAV, OGG or M4A, up to 5 seconds and 512 KB. Saved in this browser only.</p>
+            ${sound.clip ? `<div class="inline-controls"><span class="subline">${escapeHtml(sound.name)}</span><button type="button" class="ghost-btn" data-remove-my-work-sound ${myWorkSoundUploadPending ? "disabled" : ""}>Remove custom sound</button></div>` : ""}
+            <div class="subline" role="status">${escapeHtml(myWorkSoundStatus)}</div>
+          </div>
           <div class="appearance-background"><div class="eyebrow">Notifications</div><div class="section-title"><div><strong>Browser push</strong><div class="subline">${escapeHtml(pushNotificationState.message || "Checking notification availability...")}</div></div><button class="${pushNotificationState.enabled ? "solid-btn" : "ghost-btn"}" data-toggle-push-notifications="yes" ${!pushNotificationState.supported || !pushNotificationState.configured || pushNotificationState.loading ? "disabled" : ""}>${pushNotificationState.loading ? "Checking..." : pushNotificationState.enabled ? "On" : "Off"}</button></div><button class="ghost-btn" data-test-push-notification ${!pushNotificationState.enabled || pushNotificationState.loading ? "disabled" : ""}>Send test notification</button>${pushNotificationState.reminderMessage ? `<p class="subline">${escapeHtml(pushNotificationState.reminderMessage)}</p>` : ""}</div>
         </section>`);
       root.querySelector("#appearance-show-guide")?.setAttribute("switch", "");
+      root.querySelector(".appearance-settings").scrollTop = settingsScroll;
     }
 
     function formatRupiahInput(value) {
@@ -9754,6 +9785,114 @@
       link.click();
       link.remove();
       URL.revokeObjectURL(link.href);
+    }
+
+    let myWorkAudioContext;
+    let myWorkDecodedSound;
+
+    function getMyWorkSoundSettings() {
+      if (myWorkSoundSettings) return myWorkSoundSettings;
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(MY_WORK_SOUND_KEY) || "{}") || {};
+        const clip = typeof saved.clip === "string" && saved.clip.length <= 4 * Math.ceil(MY_WORK_SOUND_MAX_BYTES / 3) ? saved.clip : "";
+        const choice = Object.hasOwn(MY_WORK_SOUND_PRESETS, saved.choice) || (saved.choice === "custom" && clip) ? saved.choice : "bell";
+        return myWorkSoundSettings = { choice, clip, name: clip ? String(saved.name || "").slice(0, 120) : "" };
+      } catch {
+        return myWorkSoundSettings = { choice:"bell", clip:"", name:"" };
+      }
+    }
+
+    function saveMyWorkSoundSettings(settings) {
+      try {
+        window.localStorage.setItem(MY_WORK_SOUND_KEY, JSON.stringify(settings));
+        myWorkSoundSettings = settings;
+        myWorkSoundStatus = "";
+        return true;
+      } catch {
+        myWorkSoundStatus = "The sound setting could not be saved in this browser.";
+        return false;
+      }
+    }
+
+    function getMyWorkAudioContext() {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return null;
+      if (!myWorkAudioContext || myWorkAudioContext.state === "closed") myWorkAudioContext = new AudioContext();
+      return myWorkAudioContext;
+    }
+
+    async function uploadMyWorkSound(file) {
+      if (!file || myWorkSoundUploadPending) return;
+      if (!/\.(mp3|wav|ogg|m4a)$/i.test(file.name) || !file.size || file.size > MY_WORK_SOUND_MAX_BYTES) {
+        myWorkSoundStatus = "Choose an MP3, WAV, OGG or M4A file up to 512 KB.";
+        renderAppearanceSettings();
+        return;
+      }
+      myWorkSoundUploadPending = true;
+      myWorkSoundStatus = "Checking audio file...";
+      renderAppearanceSettings();
+      try {
+        const audio = getMyWorkAudioContext();
+        if (!audio) throw new Error("Audio unavailable");
+        const bytes = await file.arrayBuffer();
+        const buffer = await audio.decodeAudioData(bytes.slice(0));
+        if (buffer.duration <= 0 || buffer.duration > MY_WORK_SOUND_MAX_SECONDS) {
+          myWorkSoundStatus = "The sound must be 5 seconds or shorter.";
+          return;
+        }
+        const clip = window.btoa(new Uint8Array(bytes).reduce((data, byte) => data + String.fromCharCode(byte), ""));
+        if (saveMyWorkSoundSettings({ choice:"custom", clip, name:file.name.slice(0, 120) })) {
+          myWorkDecodedSound = { clip, buffer };
+          myWorkSoundStatus = "Custom sound saved.";
+        }
+      } catch {
+        myWorkSoundStatus = "This browser could not read that audio file.";
+      } finally {
+        myWorkSoundUploadPending = false;
+        renderAppearanceSettings();
+      }
+    }
+
+    async function playMyWorkCompletionBell() {
+      const settings = getMyWorkSoundSettings();
+      if (settings.choice === "mute") return false;
+      try {
+        const audio = getMyWorkAudioContext();
+        if (!audio) return false;
+        // Resume from the checkbox gesture, not from the later database acknowledgement.
+        if (audio.state !== "running") await audio.resume();
+        if (settings.choice === "custom") {
+          if (myWorkDecodedSound?.clip !== settings.clip) {
+            const bytes = Uint8Array.from(window.atob(settings.clip), char => char.charCodeAt(0));
+            const buffer = await audio.decodeAudioData(bytes.buffer);
+            if (buffer.duration <= 0 || buffer.duration > MY_WORK_SOUND_MAX_SECONDS) return false;
+            myWorkDecodedSound = { clip:settings.clip, buffer };
+          }
+          const source = audio.createBufferSource();
+          source.buffer = myWorkDecodedSound.buffer;
+          source.connect(audio.destination);
+          source.start();
+          return true;
+        }
+        const start = audio.currentTime;
+        for (const [frequency, level, decay, delay] of MY_WORK_SOUND_PRESETS[settings.choice].tones) {
+          const onset = start + delay;
+          const tone = audio.createOscillator();
+          const envelope = audio.createGain();
+          tone.frequency.value = frequency;
+          envelope.gain.setValueAtTime(0.001, onset);
+          envelope.gain.exponentialRampToValueAtTime(level, onset + 0.008);
+          envelope.gain.exponentialRampToValueAtTime(0.001, onset + decay);
+          tone.connect(envelope);
+          envelope.connect(audio.destination);
+          tone.start(onset);
+          tone.stop(onset + decay);
+        }
+        return true;
+      } catch {
+        // Audio availability must not affect the completion or its save.
+        return false;
+      }
     }
 
     function rememberMyWorkStepDraft(input) {
@@ -13517,12 +13656,37 @@
       if (restoreAnnualGreenTrigger) { state.appearance.theme = "light"; state.appearance.accent = "#087f8d"; applyAppearance(); persistDemoState(); renderAppearanceSettings(); return; }
       if (selectMyWorkBackgroundTrigger) { document.getElementById("appearance-my-work-background")?.click(); return; }
       if (clearMyWorkBackgroundTrigger) { state.appearance.myWorkBackground = ""; applyAppearance(); persistDemoState(); renderAppearanceSettings(); return; }
+      if (target.closest("[data-preview-my-work-sound]")) {
+        if (!(await playMyWorkCompletionBell())) {
+          myWorkSoundStatus = "The preview could not play. Check browser sound settings or choose another sound.";
+          renderAppearanceSettings();
+        }
+        return;
+      }
+      if (target.closest("[data-remove-my-work-sound]")) {
+        const settings = getMyWorkSoundSettings();
+        if (saveMyWorkSoundSettings({ choice:settings.choice === "custom" ? "bell" : settings.choice, clip:"", name:"" })) myWorkDecodedSound = null;
+        renderAppearanceSettings();
+        return;
+      }
       if (togglePushNotificationsTrigger) { await togglePushNotifications(); return; }
       if (target.closest("[data-test-push-notification]")) { await testPushNotification(); return; }
 
       if (profileTabTrigger) { state.profileTab = profileTabTrigger.getAttribute("data-profile-tab"); if (state.profileTab === "history") loadDeletedAnnouncements(true); commitWorkspaceNavigation("replace"); return; }
       if (addMyWorkTrigger) { const title = document.getElementById("my-work-title")?.value.trim(); if (!title) return; document.getElementById("my-work-title").value = ""; const task = { id: `task-${Date.now()}`, title, dueDate: "", done: false, completedAt: 0, createdAt: Date.now(), createdAtText: new Date().toISOString(), creatorName: state.selectedPic, steps: [], reminder: "", assignees: [], repeatRule: "none", note: "", pendingSync: true }; state.myWork.unshift(task); state.selectedMyWorkId = task.id; state.newMyWorkTaskId = task.id; commitUi("push"); saveMyWorkTaskToDatabase(task); return; }
-      if (completeMyWorkTrigger) { const task = state.myWork.find((item) => item.id === completeMyWorkTrigger.getAttribute("data-my-work-done")); if (task) { task.done = completeMyWorkTrigger.checked; task.completedAt = task.done ? Date.now() : 0; state.movingMyWorkTaskId = task.done ? task.id : ""; state.restoringMyWorkTaskId = task.done ? "" : task.id; } commitUi("push"); if (task) saveMyWorkTaskToDatabase(task, { done: task.done }); return; }
+      if (completeMyWorkTrigger) {
+        const task = state.myWork.find((item) => item.id === completeMyWorkTrigger.getAttribute("data-my-work-done"));
+        if (task) {
+          if (!task.done && completeMyWorkTrigger.checked) void playMyWorkCompletionBell();
+          task.done = completeMyWorkTrigger.checked;
+          task.completedAt = task.done ? Date.now() : 0;
+          state.movingMyWorkTaskId = task.done ? task.id : "";
+          state.restoringMyWorkTaskId = task.done ? "" : task.id;
+        }
+        commitUi("push");
+        if (task) saveMyWorkTaskToDatabase(task, { done: task.done });
+        return;
+      }
       if (starMyWorkTrigger) {
         const task = state.myWork.find((item) => item.id === starMyWorkTrigger.getAttribute("data-toggle-my-work-star"));
         if (task) {
@@ -13621,7 +13785,18 @@
         focusMyWorkStepControl(document.getElementById("my-work-step"));
         return;
       }
-      if (completeMyWorkStepTrigger) { const [taskId, stepIndex] = completeMyWorkStepTrigger.getAttribute("data-my-work-step-done").split(":"); const task = state.myWork.find((item) => item.id === taskId); const step = task?.steps?.[Number(stepIndex)]; if (step) step.done = completeMyWorkStepTrigger.checked; commitUi("replace"); if (task) saveMyWorkTaskToDatabase(task); return; }
+      if (completeMyWorkStepTrigger) {
+        const [taskId, stepIndex] = completeMyWorkStepTrigger.getAttribute("data-my-work-step-done").split(":");
+        const task = state.myWork.find((item) => item.id === taskId);
+        const step = task?.steps?.[Number(stepIndex)];
+        if (step) {
+          if (!step.done && completeMyWorkStepTrigger.checked) void playMyWorkCompletionBell();
+          step.done = completeMyWorkStepTrigger.checked;
+        }
+        commitUi("replace");
+        if (task) saveMyWorkTaskToDatabase(task);
+        return;
+      }
 
       if (dismissFameAnnouncementTrigger) {
         dismissFameAnnouncement();
@@ -15454,6 +15629,19 @@
         return;
       }
 
+      if (target instanceof HTMLSelectElement && target.id === "my-work-sound-choice") {
+        const settings = getMyWorkSoundSettings();
+        if (Object.hasOwn(MY_WORK_SOUND_PRESETS, target.value) || (target.value === "custom" && settings.clip)) {
+          saveMyWorkSoundSettings({ ...settings, choice:target.value });
+          renderAppearanceSettings();
+          document.getElementById("my-work-sound-choice")?.focus({ preventScroll:true });
+        }
+        return;
+      }
+      if (target instanceof HTMLInputElement && target.id === "my-work-sound-upload") {
+        void uploadMyWorkSound(target.files?.[0]);
+        return;
+      }
       if (target instanceof HTMLInputElement && target.id === "appearance-show-guide") {
         state.appearance.showGuide = target.checked;
         syncWorkspaceGuide();

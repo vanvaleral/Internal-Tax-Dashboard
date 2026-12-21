@@ -78,6 +78,21 @@ test("Settings hides the floating guide immediately and remembers the preference
   } finally { reopened.dom.window.close(); }
 });
 
+test("Settings offers completion sound choices, preview and a separate saved preference", async () => {
+  const d = await openDashboard("my-work-view","monthly");
+  try {
+    const doc = d.w.document;
+    doc.querySelector("[data-open-appearance-settings]").click();
+    const choice = doc.getElementById("my-work-sound-choice");
+    assert.deepEqual(Array.from(choice.options, (option: HTMLOptionElement) => option.value), ["bell", "soft", "glass", "mute"]);
+    assert.equal(doc.getElementById("my-work-sound-upload").accept, ".mp3,.wav,.ogg,.m4a");
+    choice.value = "mute";
+    choice.dispatchEvent(new d.w.Event("change", { bubbles:true }));
+    assert.equal(doc.querySelector("[data-preview-my-work-sound]").disabled, true);
+    assert.equal(JSON.parse(d.cache.get("tax-practice-v2:auth-user-1:my-work-sound")!).choice, "mute");
+  } finally { d.dom.window.close(); }
+});
+
 test("a Team Review inbox card opens in the dashboard and marks the invitation read", async () => {
   const reviewId = "12345678-1234-1234-1234-123456789abc";
   const base = { sourceType:"team_review",reviewId,readAt:null,createdAt:"2026-12-16T00:00:00Z",sender:"Supervisor",audience:"all",message:"Year-end review" };

@@ -4,6 +4,16 @@ Subtask rows are not checkbox labels. Only the completion bullet toggles the
 checkbox; clicking text focuses an inline title input without changing completion.
 The checkbox and editor each have an accessible name and retain keyboard support.
 
+Checking a task or subtask plays a short browser-generated bell on the local
+device. The sound acknowledges the check, not database confirmation. Unchecking,
+refreshing and background saves are silent. Playback depends on browser and
+device sound settings and never blocks saving.
+
+Settings offers Bell, Soft Chime, Glass, Mute, and a preview. A custom MP3,
+WAV, OGG or M4A clip must be playable in the browser and no longer than
+5 seconds or larger than 512 KB. Sound settings and clips are stored separately
+from work data, per signed-in account in the current browser only.
+
 Titles save on Enter or leaving the field through the existing version-checked
 My Work save queue. Escape restores the last accepted local title without saving
 the cancelled draft. Blank or over-1000-character titles are rejected; the user
