@@ -62,7 +62,7 @@
   const field=(name,label,value="",extra="")=>`<label>${esc(label)}<input class="field" name="${name}" value="${esc(value)}" ${extra}></label>`;
   function dateField(name,label,value=today()){return field(name,label,date(value),'placeholder="dd/mm/yyyy" inputmode="numeric" required');}
   function open(host,action,key){
-    document.getElementById("case-workflow-dialog")?.remove();
+    if(document.getElementById("case-workflow-dialog"))return;
     const {item}=host,w=item.workflow||initial(),s=status(w),kind=item.caseCategory==="Pemeriksaan"?"SKP":"BA";
     let fields="",title="",submit="Save";
     const ntpnAttrs='maxlength="16" pattern="[A-Za-z0-9]{16}" autocomplete="off" autocapitalize="characters"';
@@ -116,9 +116,8 @@
       fields=receipt?`<p>${money(receipt.amount)} / ${date(receipt.date)}</p>`+
         field("ntpn","NTPN",/^[a-z0-9]{16}$/i.test(receipt.proof||"")?receipt.proof:"",ntpnAttrs+" required")
         :`<section class="case-workflow-payment-section">
-          <p class="subline" id="cwf-payment-help">Paste up to ${maxReceiptRows} rows in NTPN, payment date, amount order, without headers. Click the first NTPN cell before pasting. Leave NTPN blank only for a pending payment.</p>
           <div class="case-workflow-payment-scroll" tabindex="0" role="region" aria-label="Instalment receipts">
-            <table aria-describedby="cwf-payment-help"><thead><tr><th scope="col">No.</th><th scope="col">NTPN</th><th scope="col">Payment date</th><th scope="col">Amount (Rp)</th><th scope="col">Check</th></tr></thead>
+            <table><thead><tr><th scope="col">No.</th><th scope="col">NTPN</th><th scope="col">Payment date</th><th scope="col">Amount (Rp)</th><th scope="col">Check</th></tr></thead>
             <tbody data-cwf-payment-rows>${paymentRow()}</tbody></table>
           </div>
           <div class="case-workflow-payment-totals">
@@ -126,7 +125,6 @@
             <span>Entered <output data-cwf-payment-entered>Rp0</output></span>
             <span>Remaining after NTPN <output data-cwf-payment-remaining>${money(outstanding)}</output></span>
           </div>
-          <p class="subline">Available for new receipts: ${money(unrecorded)}.</p>
           <button type="button" class="ghost-btn" data-cwf-add-payment>+ Add row</button>
         </section>`;
     }else{
@@ -215,10 +213,18 @@
       if(value){lockedControls=[...dialog.querySelectorAll("button,input,select,textarea")].map(control=>[control,control.disabled]);lockedControls.forEach(([control])=>control.disabled=true);}
       else{lockedControls.forEach(([control,disabled])=>control.disabled=disabled);lockedControls=[];syncProducts();}
     };
-    const close=()=>{if(!saving){dialog.close();dialog.remove();}};
-    dialog.querySelectorAll("[data-cwf-close]").forEach(b=>b.addEventListener("click",close));
-    dialog.addEventListener("cancel",event=>{event.preventDefault();close();});
-    dialog.addEventListener("click",event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}});
+    const snapshot=()=>JSON.stringify([...dialog.querySelectorAll(".case-workflow-fields :is(input,select,textarea)")].map(control=>
+      [control.name,control.type==="checkbox"?control.checked:control.value]));
+    const initialFields=snapshot();
+    const close=()=>{dialog.close();dialog.remove();};
+    const requestClose=()=>{
+      if(saving)return;
+      const warning="Discard unsaved changes? Your entries will be lost.";
+      if(snapshot()!==initialFields&&!window.confirm(window.WorkspaceLanguage?.t(warning)||warning))return;
+      close();
+    };
+    dialog.querySelectorAll("[data-cwf-close]").forEach(b=>b.addEventListener("click",requestClose));
+    dialog.addEventListener("cancel",event=>{event.preventDefault();requestClose();});
     dialog.addEventListener("click",event=>{
       if(saving)return;
       if(event.target.closest("[data-cwf-add-payment]")){

@@ -12,6 +12,9 @@ No existing column is removed or repurposed. Workflow status/filters supplement
 the grid, while its three workflow tabs live inside the existing expanded row.
 
 `case-workflow-dashboard.js` and its CSS provide presentation and dialogs only.
+Backdrop clicks do not dismiss workflow dialogs. Cancel, Close and Escape
+require confirmation if form values or draft rows changed. Failed saves leave
+the draft open; a confirmed save closes without a discard prompt.
 Critical validation is in `lib/case-workflow.ts`, used by the authenticated
 `PATCH /api/cases/workflow` route. Existing generic case saves cannot inject a
 workflow object or bypass closure on a case with a registered BA / SKP.

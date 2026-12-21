@@ -226,6 +226,7 @@
     "Payments & Instalments": "Pembayaran & Angsuran", "Set instalments": "Atur Angsuran",
     "Record payment": "Catat Pembayaran", "Verify receipt": "Verifikasi Bukti Pembayaran",
     "Record revised SPT": "Catat Pembetulan SPT", "Record SP3P2DK & close case": "Catat SP3P2DK & Tutup Kasus",
+    "Discard unsaved changes? Your entries will be lost.": "Buang perubahan yang belum disimpan? Isian Anda akan hilang.",
     "Record SPHP & close examination": "Catat SPHP & Tutup Pemeriksaan",
     "Record SPHP response": "Catat Tanggapan atas SPHP",
     "Record BA & close discussion": "Catat BA & Tutup Pembahasan", "Examination / SPHP": "Pemeriksaan / SPHP",

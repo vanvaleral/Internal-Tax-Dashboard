@@ -54,13 +54,14 @@ test("custom taxes require an explicit name; duplicate tax/period rows and overs
   assert.equal(applyCaseWorkflowAction(null,ba(maximum),options).products.length,taxCatalog.maxProducts);
 });
 
-function dialogFixture(receipts=false){
+function dialogFixture(receipts=false,final=false){
   const dom=new JSDOM('<div id="root"></div>',{url:"http://localhost/demo.html",runScripts:"outside-only"}),w=dom.window as any;
   w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute("open","");};
   w.HTMLDialogElement.prototype.close=function(){this.removeAttribute("open");};
   w.eval(read("public/case-tax-types.js"));w.eval(read("public/case-workflow-dashboard.js"));
   const root=w.document.getElementById("root"),item:any={id:"saved-ba",clientName:"Synthetic Client",caseCategory:"Himbauan",taxYear:"2025",workflowAvailable:true,stage:"Working"};
-  const writes:any[]=[];let workflow=receipts?applyCaseWorkflowAction(null,ba([product({amount:30000})]),options):null,fail=false;
+  const writes:any[]=[];let workflow=receipts?applyCaseWorkflowAction(null,ba([product({amount:30000})]),options):
+    final?applyCaseWorkflowAction(null,{...ba([]),outcome:"No additional tax"},options):null,fail=false;
   item.workflow=workflow;
   const host={canManage:true,canTax:true,onRefresh(){
     root.innerHTML=w.CaseWorkflowUI.render(item,'<div class="case-progress-viewport"></div>',host);
@@ -70,17 +71,62 @@ function dialogFixture(receipts=false){
     workflow=applyCaseWorkflowAction(workflow,structuredClone(command),options);
   }};
   root.innerHTML=w.CaseWorkflowUI.render(item,'<div class="case-progress-viewport"></div>',host);
-  if(receipts){
+  if(final){
+    root.querySelector('[data-cwf-tab="tax"]').click();
+    root.querySelector('[data-cwf-action="record-final"]').click();
+  }else if(receipts){
     root.querySelector('[data-cwf-tab="payments"]').click();
     root.querySelector('[data-cwf-action="record-payment"]').click();
   }else root.querySelector('[data-cwf-action="record-result"]').click();
   const dialog=w.document.getElementById("case-workflow-dialog");
-  if(!receipts)for(const [name,value] of Object.entries({number:"BA-ROWS",date:"01/11/2026",text:"Agreed",paymentTarget:"05/11/2026",revisionTarget:"06/11/2026"}))dialog.querySelector(`[name="${name}"]`).value=value;
+  if(!receipts&&!final)for(const [name,value] of Object.entries({number:"BA-ROWS",date:"01/11/2026",text:"Agreed",paymentTarget:"05/11/2026",revisionTarget:"06/11/2026"}))dialog.querySelector(`[name="${name}"]`).value=value;
   const field=(name:string)=>dialog.querySelector(`[name="${name}"]`);
   const change=(name:string,value:string)=>{field(name).value=value;field(name).dispatchEvent(new w.Event("change",{bubbles:true}));};
   const submit=async()=>{dialog.querySelector("form").dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));await tick();};
   return {dom,w,dialog,writes,field,change,submit,getWorkflow:()=>workflow,setFail:(value:boolean)=>fail=value};
 }
+
+test("BA, receipt and SP3P2DK drafts survive backdrop clicks, Escape and declined discard",()=>{
+  for(const kind of ["BA","receipt","SP3P2DK"]){
+    const d=dialogFixture(kind==="receipt",kind==="SP3P2DK");
+    try{
+      const {dialog,w}=d;
+      let confirmations=0,discard=false;
+      w.confirm=()=>{confirmations++;return discard;};
+      const input=kind==="receipt"?dialog.querySelector('[data-receipt-column="0"]'):d.field("number");
+      input.value="UNSAVED";
+      if(kind==="receipt"){
+        assert.doesNotMatch(dialog.textContent,/Paste up to 50|Available for new receipts/);
+        dialog.querySelector("[data-cwf-add-payment]").click();
+        dialog.querySelectorAll('[data-receipt-column="0"]')[1].value="SECOND-ROW";
+      }
+      dialog.dispatchEvent(new w.MouseEvent("click",{bubbles:true,clientX:500,clientY:500}));
+      assert.equal(dialog.isConnected,true,kind);
+      assert.equal(confirmations,0);
+      const escape=new w.Event("cancel",{cancelable:true});
+      dialog.dispatchEvent(escape);
+      assert.equal(escape.defaultPrevented,true);
+      dialog.querySelector("[data-cwf-close]").click();
+      assert.equal(confirmations,2);
+      assert.equal(dialog.isConnected,true);
+      assert.equal(input.value,"UNSAVED");
+      if(kind==="receipt")assert.equal(dialog.querySelectorAll('[data-receipt-column="0"]')[1].value,"SECOND-ROW");
+      discard=true;
+      dialog.querySelector("[data-cwf-close]").click();
+      assert.equal(dialog.isConnected,false);
+      assert.equal(d.writes.length,0);
+    }finally{d.dom.window.close();}
+  }
+});
+
+test("a pristine workflow dialog closes with no discard prompt",()=>{
+  const d=dialogFixture(true);
+  try{
+    d.w.confirm=()=>assert.fail("No draft to discard");
+    d.dialog.querySelector("[data-cwf-close]").click();
+    assert.equal(d.dialog.isConnected,false);
+  }finally{d.dom.window.close();}
+});
 
 test("BA dialog adds/removes editable rows, changes taxes, and submits only the remaining values",async()=>{
   const d=dialogFixture();try{
