@@ -20,6 +20,20 @@ Apply the additive `20261214063520_management_user_activity.sql` migration
 before deploying the dashboard change. It creates a server-only reporting
 function. Apply `20261214065430_dashboard_last_seen.sql` after it to add the
 timestamp table and the rate-limited writer. Neither migration backfills or
-changes existing work records. The API returns
-no identity IDs, emails, task titles, client names or case notes, and responses
-are not cacheable.
+changes existing work records. Responses are not cacheable.
+
+**View History** loads on demand for the selected active staff member. The
+history includes task creation, completion and reopening, case-linked subtask
+completion and reopening, case follow-ups and workflow changes, the latest
+attributed case edit per case, audited Monthly and Annual changes, tax claim
+creation and print preparation, committed client imports and PIC reallocations. A
+single edit may appear in the case summary and workflow log. The filters scope
+the timeline to My Work, Cases, Operations, or Clients & Allocation; older
+records load 50 at a time.
+
+The history reports recorded actions and timestamps, not private task titles,
+client names, case notes, visit history, or unlogged work. It does not
+backfill overwritten edits or capture unlinked subtask changes. The manager-only
+summary returns an internal staff profile ID for the drill-down, not an auth
+ID or email. Apply the additive `20261221062057_management_user_activity_history.sql`
+migration before deployment; it does not modify existing work records.

@@ -7406,6 +7406,7 @@
               </div></div>
               <p class="subline" role="status" data-user-activity-status></p>
               <div data-user-activity-results></div>
+              <div data-user-activity-history></div>
             </section>` : ""}
           ${showStructure ? `<section class="panel" data-structure-host><p role="status">${structureError || "Loading Structure..."}</p>${structureError ? '<button type="button" class="ghost-btn" data-retry-structure>Retry</button>' : ""}</section>` : ""}
 
@@ -12627,8 +12628,12 @@
       return true;
     }
 
-    const userActivity = { rows: null, checkedAt: "", sort: "seen", busy: false, error: "" };
-    const workActivityLabels = { case_follow_up: "Case follow-up", case_update: "Case update", task_created: "Task created", task_completed: "Task completed", case_step_completed: "Case-linked step completed" };
+    const userActivity = { rows: null, checkedAt: "", sort: "seen", busy: false, error: "", history: null };
+    const workActivityLabels = { case_follow_up: "Case follow-up", case_update: "Case update", task_created: "Task created", task_completed: "Task completed", case_step_completed: "Case-linked step completed",
+      task_reopened: "Task reopened", case_step_reopened: "Case-linked step reopened", case_workflow_update: "Case workflow updated",
+      monthly_operation: "Monthly compliance activity", annual_operation: "Annual compliance activity", monthly_review_submitted: "Monthly review submitted",
+      claim_created: "Tax claim created", claim_print_prepared: "Tax claim print prepared", client_import_committed: "Client import applied", allocation_changed: "Client PIC reassigned" };
+    const activityCategories = { all: "All recorded activities", my_work: "My Work", cases: "Cases", operations: "Operations", clients: "Clients & Allocation" };
 
     function updateUserActivity() {
       const root = document.querySelector("[data-user-activity]");
@@ -12650,11 +12655,60 @@
         ? `<div class="table-wrap" tabindex="0" role="region" aria-labelledby="user-activity-title"><table><thead><tr>
             <th scope="col">User</th><th scope="col" aria-sort="${field === "lastSeenAt" ? direction : "none"}">Last Seen</th>
             <th scope="col" aria-sort="${field === "lastWorkAt" ? direction : "none"}">Last recorded work</th>
-            <th scope="col">Activity type</th></tr></thead><tbody>${rows.map(row => `<tr>
+            <th scope="col">Activity type</th><th scope="col">History</th></tr></thead><tbody>${rows.map(row => `<tr>
             <th scope="row">${escapeHtml(row.name)}<div class="subline">${escapeHtml([row.team, row.role].filter(Boolean).join(" / "))}</div></th>
             <td>${timeCell(row.lastSeenAt)}</td><td>${timeCell(row.lastWorkAt)}</td>
-            <td>${escapeHtml(workActivityLabels[row.workKind] || "Not recorded")}</td></tr>`).join("")}</tbody></table></div>`
+            <td>${escapeHtml(uiLabel(workActivityLabels[row.workKind] || "Not recorded"))}</td>
+            <td>${row.staffId ? `<button type="button" class="tiny-btn" data-open-activity-history="${escapeAttr(row.staffId)}">${escapeHtml(uiLabel("View History"))}</button>` : ""}</td>
+          </tr>`).join("")}</tbody></table></div>`
         : userActivity.rows ? "<p>No active staff accounts found.</p>" : "");
+      updateUserActivityHistory();
+    }
+
+    function updateUserActivityHistory() {
+      const root = document.querySelector("[data-user-activity-history]");
+      if (!root || !window.WorkspaceFeatures.manager()) return;
+      const history = userActivity.history;
+      if (!history) { root.replaceChildren(); return; }
+      const format = new Intl.DateTimeFormat(window.WorkspaceLanguage?.get() === "id" ? "id-ID" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Makassar" });
+      const label = value => escapeHtml(uiLabel(value));
+      root.innerHTML = safeHtml(`<section class="client-field" style="margin-top:14px" aria-labelledby="activity-history-title">
+        <div class="section-title"><div><h4 id="activity-history-title" tabindex="-1">${escapeHtml(history.name)} / ${label("Activity History")}</h4>
+          <p>${label("Recorded actions only. Visits and unlogged edits are not included.")}</p></div><div class="inline-controls">
+          <label>${label("Category")} <select class="field" data-filter-activity-history>${Object.entries(activityCategories).map(([key, title]) =>
+            `<option value="${key}" ${history.category === key ? "selected" : ""}>${label(title)}</option>`).join("")}</select></label>
+          <button type="button" class="ghost-btn" data-close-activity-history>${label("Close")}</button>
+        </div></div>
+        ${history.events.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">${label("Date and time")} (WITA)</th><th scope="col">${label("Category")}</th><th scope="col">${label("Activity type")}</th></tr></thead>
+        <tbody>${history.events.map(event => `<tr><td><time datetime="${escapeAttr(event.at)}">${escapeHtml(format.format(new Date(event.at)))}</time></td>
+          <td>${label(activityCategories[event.category] || "Not recorded")}</td><td>${label(workActivityLabels[event.kind] || "Not recorded")}</td></tr>`).join("")}</tbody></table></div>` : ""}
+        <p class="subline" role="status">${label(history.busy ? "Loading activity history..." : history.error ? "Activity history could not be loaded." : !history.events.length ? "No recorded activities in this category." : "")}</p>
+        ${!history.busy && (history.next || history.error) ? `<button type="button" class="ghost-btn" data-more-activity-history>${label(history.error ? "Retry" : "Load older activities")}</button>` : ""}
+      </section>`);
+    }
+
+    async function loadUserActivityHistory(history) {
+      if (history.busy) return;
+      history.busy = true;
+      history.error = false;
+      updateUserActivityHistory();
+      try {
+        const params = new URLSearchParams({ staff: history.staffId, category: history.category });
+        if (history.next) {
+          params.set("beforeAt", history.next.at);
+          params.set("beforeKey", history.next.key);
+        }
+        const response = await appFetch(`/api/management/user-activity?${params}`, { cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok || !Array.isArray(result.events)) throw new Error("Could not load activity history");
+        history.events.push(...result.events);
+        history.next = result.next;
+      } catch {
+        history.error = true;
+      } finally {
+        history.busy = false;
+        if (userActivity.history === history) updateUserActivityHistory();
+      }
     }
 
     function mountUserActivity() {
@@ -12663,6 +12717,30 @@
       const sort = root.querySelector("[data-user-activity-sort]");
       sort.value = userActivity.sort;
       sort.addEventListener("change", () => { userActivity.sort = sort.value; updateUserActivity(); });
+      root.addEventListener("click", event => {
+        const opener = event.target.closest?.("[data-open-activity-history]");
+        if (opener) {
+          const row = userActivity.rows?.find(item => item.staffId === opener.dataset.openActivityHistory);
+          if (!row) return;
+          userActivity.history = { staffId: row.staffId, name: row.name, category: "all", events: [], next: null };
+          void loadUserActivityHistory(userActivity.history);
+          root.querySelector("#activity-history-title")?.focus();
+        } else if (event.target.closest?.("[data-close-activity-history]")) {
+          const selected = userActivity.history?.staffId;
+          userActivity.history = null;
+          updateUserActivityHistory();
+          root.querySelectorAll("[data-open-activity-history]").forEach(button => {
+            if (button.dataset.openActivityHistory === selected) button.focus();
+          });
+        } else if (event.target.closest?.("[data-more-activity-history]") && userActivity.history) {
+          void loadUserActivityHistory(userActivity.history);
+        }
+      });
+      root.addEventListener("change", event => {
+        if (!event.target.matches("[data-filter-activity-history]") || !userActivity.history) return;
+        userActivity.history = { ...userActivity.history, category: event.target.value, busy: false, events: [], next: null };
+        void loadUserActivityHistory(userActivity.history);
+      });
       async function load() {
         if (userActivity.busy || IS_OFFLINE_DEMO) return;
         userActivity.busy = true;
