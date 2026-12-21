@@ -22,6 +22,13 @@ This rule duplication is a major long-term risk.
 ### Completion logic
 - completion is partly status-based in persisted recurring tasks
 - completion is also derived in demo monthly compliance logic
+- Monthly Control Sheet: each applicable obligation needs a valid payment date and
+  an NTPN to count as complete. A row with no applicable obligations does not
+  auto-complete. Billing Created tracks preparation separately; old Reported values
+  remain stored and are not interpreted as billing evidence.
+- For future delay reviews, Monthly PATCH records first observed request, data
+  receipt, positive calculation, billing creation and claim-sent times when those
+  actions are saved. A missing historical timestamp is unknown, not late.
 
 ## Required Future Business Rules
 

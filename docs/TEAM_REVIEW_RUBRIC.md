@@ -4,8 +4,8 @@ Management > Team Review loads the editor inline on first use. The dashboard
 keeps the editor mounted across tab switches to protect unsaved changes.
 Only supervisors and partners can open Team Review or read and save versions
 through /api/management/team-review. PIC Features lists this restriction and
-does not allow delegating it. “Telaah hasil (contoh)” opens the fictional
-supervisor review, not an approval queue for real staff submissions. Local file
+does not allow delegating it. Use the closed cycle in **Kelola evaluasi** to
+review personal summaries before release. Local file
 mode uses the built-in original template and cannot write to Supabase.
 The editor preview uses unsaved edits. The standalone preview is a baseline.
 
@@ -44,6 +44,18 @@ Raw comments never appear in participant results. Recognition applies the
 same minimum of three nominations and suppresses unresolved cutoff ties.
 Existing test cycles are kept apart from live cycles. To disable a rollout,
 remove the feature entry points and API rather than deleting review history.
+Use **Hapus evaluasi** in an unpublished cycle to archive it. Migration
+20261221025142 records who archived it and when, preserves submissions,
+and blocks further use of the old link. Published cycles cannot be archived
+through this action. Apply the migration before deploying the updated UI.
+
+In the questionnaire editor, **Pertanyaan pimpinan & harapan** adds editable
+criteria for Leaders and Supervisors, plus one required next-year expectation
+per reviewer. Pick the evaluated role in the **Dinilai** column. Save a new
+version before opening a cycle. Migration 20261221025145 captures participants'
+roles when the roster is created. The expectations appear only in Management
+after closing, with no author names, and only if at least three staff answered
+(the private test can show the creator's own answer).
 
 New template saves use a 1–10 scale, with 10 strongest and 6 meeting expectations.
 Legacy template snapshots stay unchanged. The editor reverses legacy scoring

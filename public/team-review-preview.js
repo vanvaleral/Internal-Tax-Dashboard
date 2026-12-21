@@ -267,7 +267,7 @@
   if (window.editTeamReview) window.editTeamReview(toTen(defaults), preview, toTen);
   else preview(toTen(defaults));
 
-  function preview(template, mode) {
+  function preview(template) {
   document.querySelector(".review h1").textContent = template.title;
   const escape = value => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const { criteria:full, categories, prompts, scale } = JSON.parse(JSON.stringify(template, (_, value) =>
@@ -276,18 +276,18 @@
   let topics = full;
   const people = [
     { name:"Ari", team:"Accounting" }, { name:"Bela", team:"Tax" },
-    { name:"Citra", team:"Accounting" }, { name:"Dian", team:"Tax" }
+    { name:"Citra", team:"Leader · Accounting", role:"leader" }, { name:"Dian", team:"Supervisor · Tax", role:"supervisor" }
   ];
   const supervisorAdvice = people.map((_, i) => i === 0
     ? "Sepakati batas waktu untuk mengingatkan klien dan beri kabar ke tim sebelum tenggat terancam."
     : "");
   const sampleTotals = [[3,2,2,1],[1,3,3,0],[2,1,1,3],[1,0,3,2],[1,2,3,1]];
   const subjects = [...people, { name:"Diri sendiri", team:"Evaluasi diri" }];
-  const team = { workload:"", suggestion:"" };
+  const team = { workload:"", suggestion:"", expectation:"" };
+  const applies = (topic, person) => !topic.audience || topic.audience === "all" || topic.audience === person.role;
 
   const unobserved = "Belum bisa menilai";
   const host = document.getElementById("review-flow");
-  host.dataset.view = mode || "questionnaire";
   const ratings = full.map(() => subjects.map(() => ""));
   const notes = subjects.map(() => ({ creative:"", strength:"", improvement:"" }));
   const nominations = categories.map(() => ({ picks:[], skipped:false, example:"" }));
@@ -365,13 +365,13 @@
         <p>${topic.guide || "Gunakan nilai yang paling sesuai dengan pekerjaan yang Anda amati."}</p>
       </details>
       <form data-topic>
-        ${subjects.map((person, i) => `<fieldset>
+        ${subjects.map((person, i) => applies(topic,person) ? `<fieldset>
           <legend>${person.name} <span>${person.team}</span></legend>
           <div class="choices">${[...scale, unobserved].map((label, j) => {
             const value = j === scale.length ? "unobserved" : String(j + 1);
             return `<label class="choice"><input type="radio" name="person-${i}" value="${value}" aria-label="${j === scale.length ? label : `${j + 1}: ${label}`}" ${ratings[step][i] === value ? "checked" : ""}><span>${j === scale.length ? label : j + 1}</span></label>`;
           }).join("")}</div>
-        </fieldset>`).join("")}
+        </fieldset>` : "").join("")}
         <p class="error" data-error role="alert"></p>
         <div class="actions"><button type="button" data-action="back">Kembali</button><button type="submit" class="primary">Lanjut</button></div>
       </form>`);
@@ -387,16 +387,21 @@
         <p>${prompts[3]}</p>
         ${["Ya","Sebagian","Tidak",unobserved].map(value => `<label class="nominee"><input type="radio" name="workload" value="${value}" ${team.workload === value ? "checked" : ""}>${value}</label>`).join("")}
         <label class="note">${prompts[4]}<textarea data-team maxlength="500"></textarea></label>
+        ${prompts[5] ? `<label class="note">${prompts[5]}<textarea data-expectation maxlength="1200"></textarea></label><p data-expectation-error role="alert"></p>` : ""}
       </fieldset>
             <div class="actions"><button type="button" data-action="back">Kembali</button><button type="button" class="primary" data-action="check">Periksa jawaban</button></div>`);
     host.querySelector("[data-team]").value = team.suggestion;
+    if (prompts[5]) host.querySelector("[data-expectation]").value = team.expectation;
     for (const field of host.querySelectorAll("textarea[data-note]")) field.value = notes[Number(field.dataset.person)][field.dataset.note];
   }
 
   function check() {
     screen(`<p class="eyebrow">PERIKSA JAWABAN</p><h2 tabindex="-1">Ringkasan jawaban</h2>
       <p>Nominasi diberikan pada ${nominations.filter(row => row.picks.length).length} dari ${categories.length} kategori. Jawaban “${unobserved}” tidak diberi nilai.</p>
-      <ul class="summary-list">${subjects.map((person, i) => `<li><strong>${person.name}</strong><span>${ratings.slice(0, topics.length).filter(row => row[i] !== "unobserved").length}/${topics.length} teramati</span></li>`).join("")}</ul>
+      <ul class="summary-list">${subjects.map((person, i) => {
+        const applicable = topics.map((topic, n) => applies(topic,person) ? ratings[n][i] : "").filter(Boolean);
+        return `<li><strong>${person.name}</strong><span>${applicable.filter(score => score !== "unobserved").length}/${applicable.length} teramati</span></li>`;
+      }).join("")}</ul>
       <div class="actions"><button type="button" data-action="back-notes">Kembali ke catatan</button><button type="button" class="primary" data-action="finish">Selesaikan evaluasi</button></div>`);
   }
 
@@ -418,6 +423,7 @@
     const person = people[personIndex ?? 0];
     const hasSampleScores = personIndex === null || personIndex === 0;
     const rows = (hasSampleScores ? (sample ? short : topics) : []).map((topic, i) => {
+      if (!applies(topic,sample ? person : subjects.at(-1))) return "";
       const self = sample ? String(demoRatings[i] ?? 6) : ratings[i].at(-1);
       const peers = (peerSamples[full.indexOf(topic)] || []).filter(Number.isFinite).map(score => [10,8,6,4,1][score - 1]);
       const mean = peers.length >= 3 ? peers.reduce((sum, score) => sum + score, 0) / peers.length : null;
@@ -518,6 +524,7 @@
     const input = event.target;
     if (input.name === "workload") team.workload = input.value;
     if (input.matches("[data-team]")) team.suggestion = input.value;
+    if (input.matches("[data-expectation]")) team.expectation = input.value;
     if (input.name.startsWith("person-")) ratings[step][Number(input.name.slice(7))] = input.value;
     if (input.matches("textarea[data-note]")) notes[Number(input.dataset.person)][input.dataset.note] = input.value;
     if (input.matches("textarea[data-advice-person]")) supervisorAdvice[Number(input.dataset.advicePerson)] = input.value;
@@ -563,7 +570,7 @@
     }
     if (!event.target.matches("[data-topic]")) return;
     event.preventDefault();
-    const firstMissing = ratings[step].indexOf("");
+    const firstMissing = ratings[step].findIndex((score,i) => !score && applies(topics[step],subjects[i]));
     if (firstMissing !== -1) {
       host.querySelector("[data-error]").textContent = `Pilih nilai atau “${unobserved}” untuk ${subjects[firstMissing].name}.`;
       host.querySelector(`input[name="person-${firstMissing}"]`).focus();
@@ -585,7 +592,12 @@
       case "open": nomination(); break;
       case "back-nomination": if (category > 0) { category--; nomination(); } else notification(); break;
       case "back": if (step > 0) { step--; question(); } else nomination(); break;
-      case "check": check(); break;
+      case "check":
+        if (prompts[5] && !team.expectation.trim()) {
+          host.querySelector("[data-expectation-error]").textContent = "Isi harapan Anda. Jika tidak ada, tulis: Tidak ada harapan tambahan.";
+          host.querySelector("[data-expectation]").focus();
+        } else check();
+        break;
       case "back-notes": comments(); break;
       case "finish": screen('<p class="eyebrow">JAWABAN LENGKAP</p><h2 tabindex="-1">Terima kasih</h2><p>Anda telah menyelesaikan seluruh bagian evaluasi.</p><button type="button" class="primary" data-action="close-review">Lihat tampilan manajemen</button>'); break;
       case "close-review": supervisorReview(); break;
@@ -595,8 +607,7 @@
     }
   });
 
-  if (mode === "supervisor") supervisorReview();
-  else if (new URLSearchParams(location.search).get("preview") === "personal") ownSummary(true);
+  if (new URLSearchParams(location.search).get("preview") === "personal") ownSummary(true);
   else start(false);
   }
 })();

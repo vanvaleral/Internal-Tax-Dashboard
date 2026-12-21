@@ -74,6 +74,26 @@ test("monthly row PATCH saves only the edited fields and preserves other clients
   assert.equal(rows[1].name, "Client B");
 });
 
+test("client-wide data request updates only untouched obligations and retries safely", async () => {
+  const { route, db } = fixture();
+  const row = db.tables.operational_workspace_state[1].payload["August 2026"][0];
+  row.obligations = {
+    pph21:{status:"awaiting"}, unifikasi:{status:"na"}, pph25:{status:"awaiting",payableAmount:100},
+    phrpb1:{status:"awaiting",receiptNumber:"proof"}, ppn:{status:"awaiting",requestedAt:"2026-01-01"}
+  };
+  const body = {action:"request-all-data",period:"August 2026",rowId:"A",changes:{dataState:"requesting",followUpCount:1,lastUpdated:"2026-12-18 10:00"}};
+  assert.equal((await route.PATCH(request(body))).status,200);
+  const saved = db.tables.operational_workspace_state[1].payload["August 2026"][0];
+  assert.match(saved.obligations.pph21.requestedAt,/^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(saved.obligations.unifikasi.requestedAt,undefined);
+  assert.equal(saved.obligations.pph25.requestedAt,undefined);
+  assert.equal(saved.obligations.phrpb1.requestedAt,undefined);
+  assert.equal(saved.obligations.ppn.requestedAt,"2026-01-01");
+  assert.equal((await route.PATCH(request(body))).status,200);
+  assert.equal(db.tables.operational_workspace_state[1].payload["August 2026"][0].followUpCount,1);
+  assert.equal((await route.PATCH(request({...body,rowId:"B"}))).status,403);
+});
+
 test("monthly row PATCH rejects malformed values before writing the workspace", async () => {
   const { route, db } = fixture();
   const before = structuredClone(db.tables.operational_workspace_state[1]);
@@ -84,6 +104,24 @@ test("monthly row PATCH rejects malformed values before writing the workspace", 
   }));
   assert.equal(response.status, 400);
   assert.deepEqual(db.tables.operational_workspace_state[1], before);
+});
+
+test("monthly billing marker and observed timestamps do not overwrite legacy reporting", async () => {
+  const { route, db } = fixture();
+  const read = () => db.tables.operational_workspace_state[1].payload["August 2026"][0];
+  read().obligations.pph21.reported = true;
+  const patch = (changes: unknown) => route.PATCH(request({period:"August 2026",rowId:"A",changes}));
+  assert.equal((await patch({dataState:"received",obligations:{pph21:{payableAmount:100,billingCreated:true}}})).status,200);
+  assert.equal(read().obligations.pph21.billingCreated,true);
+  assert.equal(read().obligations.pph21.reported,true);
+  assert.match(read().firstDataReceivedAt,/T/);
+  assert.match(read().obligations.pph21.firstCalculatedAt,/T/);
+  const first = read().obligations.pph21.firstBillingCreatedAt;
+  assert.match(first,/T/);
+  assert.equal((await patch({obligations:{pph21:{billingCreated:false}}})).status,200);
+  assert.equal(read().obligations.pph21.billingCreated,false);
+  assert.equal(read().obligations.pph21.firstBillingCreatedAt,first);
+  assert.equal((await patch({obligations:{pph21:{billingCreated:"true"}}})).status,400);
 });
 
 test("F08 supervisor generating another PIC's month receives the generated queue", async () => {

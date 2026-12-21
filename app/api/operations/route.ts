@@ -264,7 +264,7 @@ export async function PUT(request: Request) {
 }
 
 const monthlyRowFields = new Set(["dataState", "followUpCount", "lastUpdated", "notes", "claimStatus", "paymentStatus"]);
-const monthlyObligationFields = new Set(["status", "payableAmount", "paidDate", "paidDateDraft", "receiptNumber", "taxBreakdown", "requestedAt", "reported", "quickNotes", "revisionRequired"]);
+const monthlyObligationFields = new Set(["status", "payableAmount", "paidDate", "paidDateDraft", "receiptNumber", "taxBreakdown", "requestedAt", "reported", "billingCreated", "quickNotes", "revisionRequired"]);
 
 export async function PATCH(request: Request) {
   const actor = await currentActor();
@@ -274,6 +274,7 @@ export async function PATCH(request: Request) {
   const rowId = String(body.rowId || "").trim();
   const changes = body.changes && typeof body.changes === "object" && !Array.isArray(body.changes) ? body.changes as Record<string, any> : null;
   if (!period || !rowId || !changes) return NextResponse.json({ error: "A period, client row, and changes are required." }, { status: 400 });
+  const requestAll = body.action === "request-all-data";
   try { validateMonthlyPatch(changes); }
   catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid monthly change." }, { status: 400 }); }
 
@@ -287,16 +288,34 @@ export async function PATCH(request: Request) {
     if (!isLeadership(actor.profile.role) && !canAccessMonthlyRow(rows[index], actor.profile.id, new Set())) return NextResponse.json({ error: "You are not assigned to this monthly client row." }, { status: 403 });
 
     const nextRow = structuredClone(rows[index]);
+    const now = new Date().toISOString();
+    if (requestAll) {
+      if (changes.dataState !== "requesting" || typeof changes.lastUpdated !== "string" || typeof changes.followUpCount !== "number" || Object.keys(changes).some(key => !["dataState","lastUpdated","followUpCount"].includes(key))) return NextResponse.json({ error: "Invalid data request." }, { status: 400 });
+      const date = now.slice(0, 10);
+      for (const key of ["pph21", "unifikasi", "pph25", "phrpb1", "ppn"]) {
+        const item = nextRow.obligations?.[key];
+        if (item && item.status !== "na" && !item.requestedAt && !item.reported && !item.billingCreated && !item.receiptNumber && !item.paidDate && !(Number(item.payableAmount || 0) > 0)) item.requestedAt = date;
+      }
+      nextRow.followUpCount = Math.max(Number(nextRow.followUpCount || 0), changes.followUpCount);
+    }
     for (const [field, value] of Object.entries(changes)) {
+      if (requestAll && field === "followUpCount") continue;
       if (field === "obligations" && value && typeof value === "object" && !Array.isArray(value)) {
         for (const [key, obligationChanges] of Object.entries(value as Record<string, any>)) {
           if (!nextRow.obligations?.[key] || !obligationChanges || typeof obligationChanges !== "object") continue;
+          const item = nextRow.obligations[key];
+          if (Object.hasOwn(obligationChanges, "billingCreated") && item.status === "na") return NextResponse.json({ error: "This tax obligation is not applicable." }, { status: 400 });
+          if (item.status !== "na" && Number(obligationChanges.payableAmount) > 0) item.firstCalculatedAt ||= now;
+          if (obligationChanges.billingCreated === true) item.firstBillingCreatedAt ||= now;
           for (const [obligationField, obligationValue] of Object.entries(obligationChanges)) {
             if (monthlyObligationFields.has(obligationField)) nextRow.obligations[key][obligationField] = obligationValue;
           }
         }
       } else if (monthlyRowFields.has(field)) nextRow[field] = value;
     }
+    if (requestAll) nextRow.firstDataRequestedAt ||= now;
+    if (changes.dataState === "received") nextRow.firstDataReceivedAt ||= now;
+    if (changes.claimStatus === "Sent to Client") nextRow.firstClaimSentAt ||= now;
     rows[index] = nextRow;
     payload[period] = rows;
     const nextVersion = (current?.version || 0) + 1;

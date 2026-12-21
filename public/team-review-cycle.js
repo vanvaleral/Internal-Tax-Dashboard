@@ -88,11 +88,15 @@
     for (const label of ["Kriteria","Diri","Rekan"]) el("th",label,head).scope = "col";
     const body = table.createTBody();
     result.scores.forEach((score,i) => {
+      if (!criterionApplies(state.template.criteria[i],result.role)) return;
       const row = body.insertRow();
       el("th",state.template.criteria[i].title,row).scope = "row";
       el("td",number(score.self),row);
       el("td",number(score.peer),row);
     });
+  }
+  function criterionApplies(criterion, role) {
+    return !criterion.audience || criterion.audience === "all" || criterion.audience === role;
   }
   function recognition(parent = root) {
     el("h3","Apresiasi tim",parent);
@@ -112,6 +116,14 @@
       const sampleLink = el("a","Buka sebagai peserta test"); sampleLink.href = path(cycle.id);
       sampleLink.target = "_blank"; sampleLink.rel = "noopener";
     }
+    if (cycle.state !== "published") {
+      const controls = el("div",""); controls.className = "actions";
+      const remove = button("Hapus evaluasi",() => {
+        if (!confirm("Hapus evaluasi ini dari daftar? Pengisian akan ditutup. Jawaban dan riwayat tetap tersimpan dan hasil tidak akan dirilis.")) return;
+        write("archive",{},() => { location.href = "./team-review-cycle.html?manage=1"; });
+      },controls);
+      remove.className = "review-remove";
+    }
     if (cycle.state === "open") {
       const close = button("Tutup pengisian",() => {
         if (confirm("Tutup evaluasi? Jawaban baru tidak bisa dikirim setelah ditutup.")) write("close");
@@ -124,6 +136,13 @@
     }
     if (cycle.state === "cancelled") { el("p","Evaluasi dibatalkan. Hasil tidak akan dirilis."); return; }
     el("p","Ringkas masukan dengan kata-kata Anda sendiri. Jangan salin komentar yang mengungkap identitas penilai.");
+    if (state.template.prompts.length === 6) {
+      const expectations = el("details","");
+      el("summary","Harapan tahun depan",expectations);
+      el("p",state.template.prompts[5],expectations);
+      if (!state.expectations?.length) el("p","Belum cukup masukan untuk ditampilkan.",expectations);
+      else for (const entry of state.expectations) el("p",entry,expectations);
+    }
     for (const person of roster) {
       const card = el("details",""); card.className = "review-evidence";
       el("summary",person.name + (person.reviewed ? " · Ditelaah" : " · Belum ditelaah"),card);
@@ -194,7 +213,9 @@
       el("summary","Panduan nilai 1–10",guide);
       criterion.anchors.forEach((anchor,n) => { if (anchor) el("p",(n + 1) + " · " + anchor,guide); });
       if (criterion.guide) el("p",criterion.guide,guide);
+      if (!roster.some(person => criterionApplies(criterion,person.role))) el("p","Tidak ada staf dengan peran ini dalam evaluasi.",form);
       for (const [j,person] of roster.entries()) {
+        if (!criterionApplies(criterion,person.role)) continue;
         const label = el("label",person.id === self ? "Diri sendiri" : person.name,form); label.className = "note";
         const select = el("select","",label); select.required = true;
         const opts = ["Pilih nilai","Belum bisa menilai",...template.scale.map((desc,n) => (n+1) + " · " + desc)];
@@ -212,6 +233,15 @@
       }
       field(template.prompts[3],response.team[0],form).oninput = e => { response.team[0] = e.target.value; };
       field(template.prompts[4],response.team[1],form).oninput = e => { response.team[1] = e.target.value; };
+      if (template.prompts.length === 6) {
+        const expectation = field(template.prompts[5],response.team[2],form);
+        expectation.required = true;
+        expectation.placeholder = "Jika tidak ada, tulis: Tidak ada harapan tambahan.";
+        expectation.oninput = () => {
+          response.team[2] = expectation.value;
+          expectation.setCustomValidity(expectation.value.trim() ? "" : "Isi harapan Anda untuk tahun depan.");
+        };
+      }
     }
     const actions = el("div","",form); actions.className = "actions";
     if (step) button("Kembali",() => { step--; questionnaire(); },actions);
@@ -233,8 +263,9 @@
         heading(state.submitted ? "Jawaban sudah diterima" : "Pengisian sudah ditutup");
         el("p","Ringkasan hanya tersedia setelah Supervisor atau Partner merilis hasil.");
       } else {
-        response ||= {rows:state.roster.map(row => ({staffId:row.id,scores:Array(state.template.criteria.length).fill(undefined),notes:["","",""]})),
-          nominations:state.template.categories.map(() => []),team:["",""]};
+        response ||= {rows:state.roster.map(row => ({staffId:row.id,
+          scores:state.template.criteria.map(criterion => criterionApplies(criterion,row.role) ? undefined : null),notes:["","",""]})),
+          nominations:state.template.categories.map(() => []),team:state.template.prompts.length === 6 ? ["","",""] : ["",""]};
         questionnaire();
       }
     } catch (error) { status.textContent = error.message; }

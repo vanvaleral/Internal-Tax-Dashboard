@@ -17,7 +17,18 @@ window.editTeamReview = async function(defaults, preview, toTen) {
   const local = location.protocol === "file:";
   const endpoint = "/api/management/team-review";
   const tabs = { criteria:"Kriteria", categories:"Nominasi", prompts:"Masukan", scale:"Skala nilai" };
-  const labels = ["Cara kerja", "Kekuatan", "Pengembangan", "Beban kerja (pilihan)", "Saran untuk tim"];
+  const labels = ["Cara kerja", "Kekuatan", "Pengembangan", "Beban kerja (pilihan)", "Saran untuk tim", "Harapan tahun depan"];
+  const audiences = {all:"Semua staf",leader:"Leader",supervisor:"Supervisor"};
+  const leadership = [
+    ["leader","Pembagian tugas dan prioritas","Ketika beberapa tenggat berdekatan, bagaimana Leader membagi tugas berdasarkan kapasitas dan pengalaman anggota tim?",
+      "Tugas dibagi tanpa mempertimbangkan beban, dan prioritas tidak disampaikan.", "Menjelaskan prioritas, penanggung jawab, dan tenggat; menyesuaikan pembagian saat ada hambatan.", "Mengantisipasi benturan tenggat, menyeimbangkan beban, dan memastikan tugas kritis punya cadangan."],
+    ["leader","Bimbingan dan umpan balik","Apakah umpan balik Leader membantu anggota tim memperbaiki pekerjaan dan menangani tugas serupa secara mandiri?",
+      "Koreksi diberikan tanpa penjelasan atau arah perbaikan.", "Menjelaskan koreksi dan langkah perbaikan yang bisa dilakukan.", "Menyesuaikan bimbingan dengan pengalaman staf dan menindaklanjutinya pada pekerjaan berikutnya."],
+    ["supervisor","Mutu review dan keputusan","Saat memeriksa laporan atau pekerjaan pajak, bagaimana Supervisor menjelaskan dasar keputusan dan memastikan koreksi penting diselesaikan?",
+      "Temuan penting tidak ditindaklanjuti atau alasan keputusan tidak jelas.", "Menjelaskan dasarnya, menetapkan koreksi, dan memeriksa tindak lanjut sebelum pengiriman.", "Mengantisipasi risiko lintas pekerjaan dan mengubah temuan berulang menjadi panduan bagi tim."],
+    ["supervisor","Eskalasi dan dukungan lintas tim","Saat risiko atau hambatan melampaui kewenangan tim, seberapa efektif Supervisor membantu menentukan keputusan dan langkah berikutnya?",
+      "Masalah berulang kali dibiarkan tanpa keputusan atau penanggung jawab.", "Menetapkan langkah, penanggung jawab, dan tenggat, atau meneruskan masalah kepada Partner.", "Menyelesaikan hambatan lintas tim sejak dini dan memastikan pihak yang terdampak mengetahui tindak lanjutnya."]
+  ];
   let tab = "criteria", version = 0, draft, dirty = false, upgrade = false, user;
   const status = (message, warn = false) => {
     $("status").textContent = message;
@@ -86,11 +97,11 @@ window.editTeamReview = async function(defaults, preview, toTen) {
     $("add").hidden = fixed;
     $("help").textContent = criteria ? "Centang Ringkas untuk menyertakan kriteria dalam kedua versi. Isi panduan untuk nilai 1, 6, dan 10; nilai lain opsional." :
       tab === "scale" ? "Urutan tetap: 1 perlu banyak perbaikan, 6 sesuai harapan, 10 nilai tertinggi." :
-      fixed ? "Tiga pertanyaan pertama berlaku untuk setiap orang, dua terakhir untuk tim." : "Pilih maksimal tiga rekan per kategori.";
+      fixed ? "Tiga pertanyaan pertama berlaku untuk setiap orang. Pertanyaan lainnya dijawab sekali per pengisi." : "Pilih maksimal tiga rekan per kategori.";
     const table = document.querySelector(".sheet table");
     table.replaceChildren();
     const head = table.createTHead().insertRow();
-    const headings = criteria ? ["No.","Ringkas","Kriteria","Pertanyaan",score === 10 ? "Panduan (opsional)" : "Nilai " + (score+1) + " · " + draft.scale[score],"Urutan"] :
+    const headings = criteria ? ["No.","Ringkas","Kriteria","Pertanyaan",score === 10 ? "Panduan (opsional)" : "Nilai " + (score+1) + " · " + draft.scale[score],"Dinilai","Urutan"] :
       fixed ? ["Bagian","Teks"] : ["No.","Kategori","Pertanyaan","Contoh kontribusi","Urutan"];
     headings.forEach(label => {
       const th = document.createElement("th");
@@ -115,6 +126,12 @@ window.editTeamReview = async function(defaults, preview, toTen) {
         field(row, "question");
         if (score === 10) field(row, "guide");
         else field(row.anchors, score);
+        const audience = document.createElement("select");
+        audience.setAttribute("aria-label","Peran yang dinilai · " + (i + 1));
+        for (const [value,label] of Object.entries(audiences)) audience.add(new Option(label,value));
+        audience.value = row.audience || "all";
+        audience.onchange = () => { row.audience = audience.value; changed(); };
+        tr.insertCell().append(audience);
       } else { field(row, "prompt"); field(row, "example"); }
       const cell = tr.insertCell();
       for (const delta of [-1,1]) {
@@ -129,7 +146,20 @@ window.editTeamReview = async function(defaults, preview, toTen) {
       remove.disabled = rows.length === 1; cell.append(remove);
     });
     $("add").disabled = rows.length >= (criteria ? 80 : 30);
+    $("add-leadership").hidden = !criteria;
+    $("add-leadership").disabled = draft.criteria.length + leadership.filter(([,title]) => !draft.criteria.some(row => row.title === title)).length > 80;
   }
+  $("add-leadership").onclick = () => {
+    const missing = leadership.filter(([,title]) => !draft.criteria.some(row => row.title === title));
+    if (!missing.length && draft.prompts.length === 6) return status("Pertanyaan pimpinan dan harapan sudah ditambahkan.");
+    for (const [audience,title,question,weak,meets,strong] of missing) {
+      const anchors = Array(10).fill("");
+      anchors[0] = weak; anchors[5] = meets; anchors[9] = strong;
+      draft.criteria.push({audience,title,question,anchors,short:true,guide:""});
+    }
+    if (draft.prompts.length === 5) draft.prompts.push("Apa satu hal yang Anda harapkan dari pimpinan atau tim tahun depan agar pekerjaan Anda lebih efektif? Beri contoh tindakan yang akan membantu.");
+    changed(); draw();
+  };
   $("add").onclick = () => {
     draft[tab].push(tab === "criteria" ? { title:"", question:"", anchors:Array(10).fill(""), short:false, guide:"" }
       : { title:"", prompt:"", example:"" });
@@ -139,7 +169,7 @@ window.editTeamReview = async function(defaults, preview, toTen) {
   function collect() {
     const copy = JSON.parse(JSON.stringify(draft));
     if (!copy.title.trim()) return status("Isi judul evaluasi.", true);
-    if (!copy.criteria.some(row => row.short)) return status("Centang minimal satu kriteria Ringkas.", true);
+    if (!copy.criteria.some(row => row.short && (!row.audience || row.audience === "all"))) return status("Centang minimal satu kriteria Ringkas untuk semua staf.", true);
     for (const row of copy.criteria) row.anchors = row.anchors.map(value => value.trim());
     for (const key of Object.keys(tabs)) {
       const missing = copy[key].findIndex(row => {
@@ -161,21 +191,20 @@ window.editTeamReview = async function(defaults, preview, toTen) {
     }
     return copy;
   }
-  function showPreview(template, mode) {
+  function showPreview(template) {
     $("editor").hidden = true; $("viewer").hidden = false;
     const host = $("review-flow");
     host.replaceWith(host.cloneNode(false));
-    preview(template, mode);
+    preview(template);
     $("return").focus();
   }
   $("preview").onclick = () => {
     const template = collect();
     if (template) showPreview(template);
   };
-  $("review-results").onclick = () => showPreview(defaults, "supervisor");
   $("return").onclick = () => {
     $("viewer").hidden = true; $("editor").hidden = false;
-    ($("review-flow").dataset.view === "supervisor" ? $("review-results") : $("preview")).focus();
+    $("preview").focus();
   };
   $("save").onclick = async () => {
     const template = collect();

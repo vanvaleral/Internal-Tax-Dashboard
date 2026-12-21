@@ -12,7 +12,9 @@ create table public.announcement_recipients (
   announcement_id uuid references public.announcements(id), staff_profile_id uuid references public.staff_profiles(id),
   primary key(announcement_id,staff_profile_id));
 \ir ../supabase/migrations/20261216070000_team_review_cycles.sql
-\ir ../supabase/migrations/20261216100000_team_review_private_test_roster.sql
+\ir ../supabase/migrations/20261221025142_archive_team_review_cycles.sql
+\ir ../supabase/migrations/20261221025145_team_review_member_role.sql
+\ir ../supabase/migrations/20261221025247_team_review_private_test_roster.sql
 insert into public.team_review_templates values (1,'{"scoreDirection":"higher-is-better"}');
 
 do $$
@@ -41,6 +43,10 @@ begin
        where a.source_id=sample_id::text and r.staff_profile_id=supervisor) <> 1 then
     raise exception 'Test invitation must only reach owner';
   end if;
+  update public.staff_profiles set role='leader' where id=colleague;
+  if not exists (select 1 from public.team_review_members where cycle_id=sample_id and staff_id=colleague and review_role='staff') then
+    raise exception 'Role should be captured when the test roster is created';
+  end if;
   begin
     perform public.change_team_review(colleague,'submit',sample_id,'{}');
     raise exception 'A colleague on the test roster must not be able to submit';
@@ -65,6 +71,11 @@ begin
   end;
   perform public.change_team_review(supervisor,'advice',sample_id,jsonb_build_object('staffId',supervisor,'advice','Just for the owner'));
   perform public.change_team_review(supervisor,'publish',sample_id,'{}');
+  begin
+    perform public.archive_team_review(supervisor,sample_id);
+    raise exception 'Published cycle was archived';
+  exception when invalid_parameter_value then null;
+  end;
   if (select c.state from public.team_review_cycles c where c.id=sample_id and c.sample) <> 'published' or
      (select count(*) from public.announcement_recipients r join public.announcements a on r.announcement_id=a.id
        where a.source_id=sample_id::text) <> 2 or
@@ -81,7 +92,19 @@ begin
     raise exception 'Staff should not close a live review';
   exception when insufficient_privilege then null;
   end;
-  perform public.change_team_review(supervisor,'cancel',live,'{}');
+  perform public.change_team_review(colleague,'submit',live,'{"example":true}');
+  perform public.change_team_review(supervisor,'close',live,'{}');
+  perform public.archive_team_review(supervisor,live);
+  if not exists (select 1 from public.team_review_cycles where id=live and archived_at is not null
+    and archived_by=supervisor and archived_from='closed' and state='cancelled') or
+    not exists (select 1 from public.team_review_members where cycle_id=live and staff_id=colleague and submitted_at is not null) then
+    raise exception 'Archive did not preserve the review and its response';
+  end if;
+  begin
+    perform public.change_team_review(supervisor,'publish',live,'{}');
+    raise exception 'Archived cycle can still be published';
+  exception when invalid_parameter_value then null;
+  end;
   perform public.change_team_review(supervisor,'create',null,opt || '{"sample":false}');
 end;
 $$;

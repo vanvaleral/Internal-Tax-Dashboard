@@ -2157,7 +2157,9 @@
     }
     .matrix-cell.idle { background: #edf1f5; color: #7a8793; }
     .matrix-cell.requested { background: var(--warning-soft); color: #8c5a09; }
+    .matrix-cell.requested.data-received { background:#e7f6ee; color:#1f7a4d; }
     .matrix-cell.calculated { background: #e9f3ff; color: #24568c; }
+    .matrix-cell.billed { background: #e4f3f7; color: #145d72; }
     .matrix-cell.paid { background: #eef7ea; color: #2f6b3e; }
     .matrix-cell.validated { background: #e7f6ee; color: #195c41; }
     .matrix-cell.completed { background: #d9f1ed; color: #0f766e; }
@@ -2313,7 +2315,9 @@
       background: rgba(255, 255, 255, 0.86);
     }
 
-    .panel.monthly-ops-heading { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:7px 10px; border-radius:14px; }
+    .main:has(.monthly-ops-heading) { gap:8px; }
+    .main:has(.monthly-ops-heading) > #feature-notice-root:empty { display:none; }
+    .panel.monthly-ops-heading { display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px 12px; padding:7px 10px; border-radius:14px; }
     .monthly-ops-heading > .toolbar { display:contents; }
     .monthly-ops-heading .ops-mode-tabs > button { min-height:30px; padding:5px 11px; font-size:11px; }
     .monthly-ops-heading .toolbar-right { flex-wrap:wrap; gap:6px; }
@@ -4331,6 +4335,7 @@
       idle: "Not handled",
       requested: "Data requested",
       calculated: "Calculated",
+      billed: "Billing created",
       paid: "Paid",
       validated: "Validated",
       completed: "Completed",
@@ -4341,6 +4346,7 @@
       idle: "-",
       requested: "R",
       calculated: "Rp",
+      billed: "Bill",
       paid: "Dt",
       validated: "ID",
       completed: "OK",
@@ -5022,9 +5028,12 @@
 
     function obligationLedgerState(item) {
       if (!item || item.status === "na") return "na";
-      if (item.reported && item.receiptNumber) return "completed";
-      if (item.receiptNumber) return "validated";
-      if (item.paidDate) return "paid";
+      const paidOn = parseDayFirstDate(String(item.paidDate || "").trim());
+      const ntpn = String(item.receiptNumber || "").trim();
+      if (paidOn && ntpn) return "completed";
+      if (ntpn) return "validated";
+      if (paidOn) return "paid";
+      if (item.billingCreated) return "billed";
       if (Number(item.payableAmount || 0) > 0) return "calculated";
       if (item.requestedAt) return "requested";
       return "idle";
@@ -5033,6 +5042,23 @@
     function clientDataState(client) {
       if (client.dataState && DATA_STATE_META[client.dataState]) return client.dataState;
       return "missing";
+    }
+
+    function cycleMonthlyClientData(client) {
+      const current = clientDataState(client);
+      const next = current === "missing" ? "requesting" : current === "requesting" ? "received" : "missing";
+      client.dataState = next;
+      if (next === "requesting") {
+        const date = new Date().toISOString().slice(0, 10);
+        for (const key of OBLIGATIONS) {
+          const obligation = client.obligations[key];
+          if (obligation && obligationLedgerState(obligation) === "idle") obligation.requestedAt = date;
+        }
+        client.followUpCount = Number(client.followUpCount || 0) + 1;
+      }
+      client.lastUpdated = currentWorkspaceTimestamp();
+      commitUi("push");
+      saveMonthlyClientPatch(client, { dataState: next, followUpCount: client.followUpCount, lastUpdated: client.lastUpdated }, next === "requesting" ? "request-all-data" : "");
     }
 
     function clientFormTarget() {
@@ -5427,7 +5453,7 @@
       return new Date().toLocaleString("sv-SE").replace("T", " ").slice(0, 16);
     }
 
-    function saveMonthlyClientPatch(client, changes) {
+    function saveMonthlyClientPatch(client, changes, action = "") {
       if (!state.activeMonthlyPeriod || !client) return Promise.resolve();
       const period = state.activeMonthlyPeriod;
       const rowId = monthlyRowKey(client);
@@ -5443,7 +5469,7 @@
             const response = await appFetch("/api/operations", {
               method: "PATCH",
               headers: { "Content-Type": "application/json", Accept: "application/json" },
-              body: JSON.stringify({ period, rowId, changes })
+              body: JSON.stringify({ period, rowId, changes, ...(action ? { action } : {}) })
             }, "");
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.error || "Monthly change could not be saved.");
@@ -5457,7 +5483,7 @@
             if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
           }
         }
-        monthlyPatchFailures.set(failureKey, { client, changes });
+        monthlyPatchFailures.set(failureKey, { client, changes, action });
         markSyncFailure(issueScope, lastError);
         setDatabaseStatus("failed");
       });
@@ -5586,6 +5612,7 @@
       completed: 1,
       validated: 2,
       paid: 3,
+      billed: 3.5,
       calculated: 4,
       requested: 5,
       idle: 6,
@@ -6332,15 +6359,16 @@
       if (values.some((item) => item === "requested")) reasons.push("Data requested");
       if (values.some((item) => item === "idle")) reasons.push("Not handled");
       if (values.some((item) => item === "calculated")) reasons.push("Awaiting payment");
+      if (values.some((item) => item === "billed")) reasons.push("Awaiting payment");
       if (values.some((item) => item === "paid")) reasons.push("Awaiting NTPN");
-      if (values.some((item) => item === "validated")) reasons.push("Awaiting report");
+      if (values.some((item) => item === "validated")) reasons.push("Awaiting payment date");
       if (client.followUpCount > 3) reasons.push("High follow-up burden");
       return reasons;
     }
 
     function isClientCompleted(client) {
-      const obligationsDone = Object.values(client.obligations).every((item) => ["completed", "na"].includes(obligationLedgerState(item)));
-      return clientDataState(client) === "received" && obligationsDone;
+      const active = Object.values(client.obligations).filter((item) => item?.status !== "na");
+      return active.length > 0 && active.every((item) => obligationLedgerState(item) === "completed");
     }
 
     function noteTargetRecord(targetId) {
@@ -8458,7 +8486,7 @@
                           </td>
                           ${OBLIGATIONS.map((key) => `
                             <td class="matrix-status-cell">
-                              <span class="matrix-cell ${obligationLedgerState(row.obligations[key])}" title="${OBLIGATION_SHORT_LABELS[key]} - ${LEDGER_STATE_LABELS[obligationLedgerState(row.obligations[key])]}">${LEDGER_STATE_ICONS[obligationLedgerState(row.obligations[key])]}</span>
+                              <span class="matrix-cell ${obligationLedgerState(row.obligations[key])}${obligationLedgerState(row.obligations[key]) === "requested" && clientDataState(row) === "received" ? " data-received" : ""}" title="${OBLIGATION_SHORT_LABELS[key]} - ${obligationLedgerState(row.obligations[key]) === "requested" && clientDataState(row) === "received" ? "Data received" : LEDGER_STATE_LABELS[obligationLedgerState(row.obligations[key])]}">${LEDGER_STATE_ICONS[obligationLedgerState(row.obligations[key])]}</span>
                             </td>
                           `).join("")}
                           <td class="center-cell"><button class="tiny-btn note-trigger" data-open-notes="client:${row.id}" data-note-preview="${escapeAttr(notesPreviewByTarget(`client:${row.id}`) || "No general note yet")}">NOTE</button></td>
@@ -8489,8 +8517,7 @@
                                                 <div class="ledger-tax-title">${OBLIGATION_SHORT_LABELS[key]}</div>
                                                 <div class="ledger-tax-meta">
                                                   <span class="ledger-state">${LEDGER_STATE_ICONS[derivedState]} ${LEDGER_STATE_LABELS[derivedState]}</span>
-                                                  <button class="ledger-mini-btn" data-request-data="${row.id}|${key}">Req</button>
-                                                  <label class="subline"><input type="checkbox" data-toggle-reported="${row.id}|${key}" ${item.reported ? "checked" : ""} /> Rep</label>
+                                                  <label class="subline"><input type="checkbox" data-toggle-billing-created="${row.id}|${key}" ${item.billingCreated ? "checked" : ""} /> Billing created</label>
                                                 </div>
                                                 ${key === "unifikasi" ? `<div class="subline">22 / 23 / 4(2)</div>` : ``}
                                               </th>
@@ -8567,6 +8594,7 @@
                                   <div class="eyebrow">${OBLIGATION_SHORT_LABELS[key]}</div>
                                   <strong>${LEDGER_STATE_LABELS[obligationLedgerState(row.obligations[key])]}</strong>
                                   <div class="subline">${OBLIGATION_GROUP_HINTS[key]}</div>
+                                  <label class="subline"><input type="checkbox" data-toggle-billing-created="${row.id}|${key}" ${row.obligations[key].billingCreated ? "checked" : ""} /> Billing created</label>
                                 </div>
                               `).join("") : `<div class="empty-state">No tax obligations are enabled for this client.</div>`}
                               <div class="mobile-compact-actions">
@@ -12319,15 +12347,7 @@
           event.stopPropagation();
           const client = clients.find((item) => item.id === button.getAttribute("data-cycle-data"));
           if (!client) return;
-          const current = clientDataState(client);
-          const next = current === "missing" ? "requesting" : current === "requesting" ? "received" : "missing";
-          client.dataState = next;
-          if (next === "requesting") {
-            client.followUpCount += 1;
-          }
-          client.lastUpdated = currentWorkspaceTimestamp();
-          commitUi("push");
-          saveMonthlyClientPatch(client, { dataState: client.dataState, followUpCount: client.followUpCount, lastUpdated: client.lastUpdated });
+          cycleMonthlyClientData(client);
         };
       });
     }
@@ -13113,7 +13133,7 @@
         if (state.syncIssues.length) {
           if (window.confirm(`Changes needing attention:\n\n${state.syncIssues.map(issue => `${issue.scope}: ${issue.message}`).join("\n")}\n\nRetry pending changes? Conflicting fields will not be overwritten.`)) {
             for (const [scope, failed] of Object.entries(operationalFailed)) queueWorkspaceSave(scope, failed.payload);
-            for (const failed of monthlyPatchFailures.values()) saveMonthlyClientPatch(failed.client, failed.changes);
+            for (const failed of monthlyPatchFailures.values()) saveMonthlyClientPatch(failed.client, failed.changes, failed.action);
             state.myWork.filter(task => task.pendingSync && !task.saving && !task.syncConflict).forEach(task => saveMyWorkTaskToDatabase(task));
           }
         } else {
@@ -14470,15 +14490,7 @@
       if (cycleDataTrigger) {
         const client = clients.find((item) => item.id === cycleDataTrigger.getAttribute("data-cycle-data"));
         if (!client) return;
-        const current = clientDataState(client);
-        const next = current === "missing" ? "requesting" : current === "requesting" ? "received" : "missing";
-        client.dataState = next;
-        if (next === "requesting") {
-          client.followUpCount += 1;
-        }
-        client.lastUpdated = currentWorkspaceTimestamp();
-        commitUi("push");
-        saveMonthlyClientPatch(client, { dataState: client.dataState, followUpCount: client.followUpCount, lastUpdated: client.lastUpdated });
+        cycleMonthlyClientData(client);
         return;
       }
 
@@ -14517,20 +14529,6 @@
         client.lastUpdated = currentWorkspaceTimestamp();
         commitUi("push");
         saveMonthlyClientPatch(client, { followUpCount: client.followUpCount, lastUpdated: client.lastUpdated });
-        return;
-      }
-
-      if (target.matches("[data-request-data]")) {
-        const [clientId, obligationKey] = target.getAttribute("data-request-data").split("|");
-        const client = clients.find((item) => item.id === clientId);
-        if (!client) return;
-        client.obligations[obligationKey].requestedAt = new Date().toISOString().slice(0, 10);
-        client.followUpCount += 1;
-        state.selectedClientId = clientId;
-        state.selectedObligationKey = obligationKey;
-        client.lastUpdated = currentWorkspaceTimestamp();
-        commitUi("push");
-        saveMonthlyClientPatch(client, { followUpCount: client.followUpCount, lastUpdated: client.lastUpdated, obligations: { [obligationKey]: { requestedAt: client.obligations[obligationKey].requestedAt } } });
         return;
       }
 
@@ -15413,17 +15411,14 @@
         return;
       }
 
-      if (target.matches("[data-toggle-reported]")) {
-        const [clientId, obligationKey] = target.getAttribute("data-toggle-reported").split("|");
+      if (target.matches("[data-toggle-billing-created]")) {
+        const [clientId, obligationKey] = target.getAttribute("data-toggle-billing-created").split("|");
         const client = clients.find((item) => item.id === clientId);
-        if (!client) return;
-        client.obligations[obligationKey].reported = target.checked;
+        if (!client || !OBLIGATIONS.includes(obligationKey) || client.obligations[obligationKey]?.status === "na") return;
+        client.obligations[obligationKey].billingCreated = target.checked;
         client.lastUpdated = currentWorkspaceTimestamp();
-        if (isClientCompleted(client)) {
-          state.completionPromptClientId = client.id;
-        }
         commitUi("push");
-        saveMonthlyClientPatch(client, { lastUpdated: client.lastUpdated, obligations: { [obligationKey]: { reported: client.obligations[obligationKey].reported } } });
+        saveMonthlyClientPatch(client, { lastUpdated: client.lastUpdated, obligations: { [obligationKey]: { billingCreated: target.checked } } });
         return;
       }
 

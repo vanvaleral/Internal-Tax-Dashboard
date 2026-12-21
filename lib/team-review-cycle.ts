@@ -13,20 +13,27 @@ const text = (v: unknown): v is string => typeof v === "string" && v.length <= 1
 export const uuid = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
-export function parseReviewResponse(input: any, ids: string[], actor: string, criteria: number, categories: number): ReviewResponse | null {
+export function reviewCriterionApplies(audience: string | undefined, role: string | null) {
+  return !audience || audience === "all" || audience === role;
+}
+
+export function parseReviewResponse(input: any, ids: string[], actor: string, criteria: number, categories: number,
+  options: { expectation?: boolean; applies?: (staffId: string, index: number) => boolean } = {}): ReviewResponse | null {
   if (!Array.isArray(input?.rows) || input.rows.length !== ids.length) return null;
   const remaining = new Set(ids);
   const rows: ResponseRow[] = [];
   for (const entry of input.rows) {
     if (!remaining.delete(entry?.staffId) || !Array.isArray(entry.scores) || entry.scores.length !== criteria ||
       !entry.scores.every((v: unknown) => v === null || typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 10) ||
+      !entry.scores.every((v: unknown, i: number) => v === null || !options.applies || options.applies(entry.staffId,i)) ||
       !Array.isArray(entry.notes) || entry.notes.length !== 3 || !entry.notes.every(text)) return null;
     rows.push({ staffId:entry.staffId, scores:entry.scores, notes:entry.notes });
   }
   if (!Array.isArray(input.nominations) || input.nominations.length !== categories ||
     !input.nominations.every((picks: unknown) => Array.isArray(picks) && picks.length <= 3 &&
       new Set(picks).size === picks.length && picks.every(id => id !== actor && ids.includes(id)))) return null;
-  if (!Array.isArray(input.team) || input.team.length !== 2 || !input.team.every(text)) return null;
+  if (!Array.isArray(input.team) || input.team.length !== (options.expectation ? 3 : 2) || !input.team.every(text) ||
+    (options.expectation && !input.team[2].trim())) return null;
   return { rows, nominations:input.nominations, team:input.team };
 }
 

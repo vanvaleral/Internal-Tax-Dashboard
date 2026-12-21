@@ -1,5 +1,5 @@
 const rowFields = new Set(["dataState", "followUpCount", "lastUpdated", "notes", "claimStatus", "paymentStatus"]);
-const obligationFields = new Set(["status", "payableAmount", "paidDate", "paidDateDraft", "receiptNumber", "taxBreakdown", "requestedAt", "reported", "quickNotes", "revisionRequired"]);
+const obligationFields = new Set(["status", "payableAmount", "paidDate", "paidDateDraft", "receiptNumber", "taxBreakdown", "requestedAt", "reported", "billingCreated", "quickNotes", "revisionRequired"]);
 const obligationKeys = new Set(["pph21", "unifikasi", "pph25", "phrpb1", "ppn"]);
 const obligationStatuses = new Set(["done", "awaiting", "temporary", "revision", "missing", "na"]);
 const dataStates = new Set(["missing", "requesting", "received"]);
@@ -19,7 +19,7 @@ function validField(field: string, value: unknown, obligation: boolean) {
   if (field === "claimStatus") return claimStatuses.has(String(value));
   if (field === "followUpCount") return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 1000000;
   if (field === "payableAmount") return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1000000000000000;
-  if (["reported", "revisionRequired"].includes(field)) return typeof value === "boolean";
+  if (["reported", "revisionRequired", "billingCreated"].includes(field)) return typeof value === "boolean";
   if (field === "notes") return validText(value, 20000);
   if (["quickNotes", "taxBreakdown"].includes(field)) return validText(value, 5000);
   if (field === "receiptNumber") return validText(value, 250);

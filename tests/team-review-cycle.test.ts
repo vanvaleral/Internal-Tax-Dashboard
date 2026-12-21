@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
-import { parseReviewResponse, personalResult, teamRecognition, type Member } from "../lib/team-review-cycle.ts";
+import { parseReviewResponse, personalResult, reviewCriterionApplies, teamRecognition, type Member } from "../lib/team-review-cycle.ts";
 
 const ids = ["a","b","c","d","e"];
 const payload = (actor: string, score: number | null = 10) => ({
@@ -32,6 +32,17 @@ test("personal results withhold small groups, hide raw comments, and isolate adv
   assert.equal(personalResult(roster,"a",1,true).notes?.[0].length,4);
   assert.deepEqual(teamRecognition(roster,1),[["A"]]);
   assert.deepEqual(teamRecognition(roster.slice(0,3),1),[[]]);
+});
+
+test("role-only scores are rejected for the wrong role and the expectation is required once", () => {
+  const submission = payload("a",null);
+  const options = {expectation:true, applies:(id: string) => reviewCriterionApplies("leader",id === "a" ? "leader" : "staff")};
+  submission.rows[0].scores[0] = 8;
+  assert.equal(parseReviewResponse(submission,ids,"a",1,1,options),null);
+  submission.team.push("More feedback before handoff");
+  assert.ok(parseReviewResponse(submission,ids,"a",1,1,options));
+  submission.rows[1].scores[0] = 8;
+  assert.equal(parseReviewResponse(submission,ids,"a",1,1,options),null);
 });
 
 test("participant sends a private test answer and sees approved feedback only after release", async () => {
@@ -79,5 +90,35 @@ test("participant sends a private test answer and sees approved feedback only af
     published = true; w.eval(script); await wait();
     assert.match(doc.querySelector("h2")!.textContent!,/Ringkasan pribadi saya/);
     assert.match(doc.body.textContent!,/Private next step/);
+  } finally { w.close(); }
+});
+
+test("Management requires confirmation to archive a cycle and protects published cycles", async () => {
+  const read = (name: string) => readFileSync(new URL("../public/" + name,import.meta.url),"utf8");
+  const id = "12345678-1234-1234-1234-123456789abc";
+  const dom = new JSDOM(read("team-review-cycle.html"),{url:"https://workspace.test/team-review-cycle.html?manage=1&id="+id,runScripts:"outside-only"});
+  const w = dom.window, doc = w.document;
+  try {
+    let writes = 0, published = false;
+    w.fetch = async (_,init) => {
+      if (init?.method === "POST") {
+        writes++;
+        assert.deepEqual(JSON.parse(String(init.body)),{action:"archive",id});
+        return Response.json({error:"State changed"},{status:409});
+      }
+      return Response.json({cycle:{id,title:"Fixture",sample:true,state:published ? "published" : "open"},user:"auth-a",roster:[],recognition:[]});
+    };
+    const wait = () => new Promise(resolve => setTimeout(resolve,0));
+    const script = read("team-review-cycle.js");
+    w.eval(script); await wait();
+    const remove = doc.querySelector<HTMLButtonElement>(".review-remove")!;
+    w.confirm = () => false;
+    remove.click();
+    assert.equal(writes,0);
+    w.confirm = () => true;
+    remove.click(); await wait();
+    assert.equal(writes,1);
+    published = true; w.eval(script); await wait();
+    assert.equal(doc.querySelector(".review-remove"),null);
   } finally { w.close(); }
 });
