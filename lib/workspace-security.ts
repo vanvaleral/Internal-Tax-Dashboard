@@ -1,3 +1,5 @@
+import { monthlyReviewKey } from "./monthly-compliance-review.ts";
+
 type Row = Record<string, any>;
 const annualAccountingMonthFields = ["technicalAdminMonths", "dataMonths", "reportPreparationMonths"] as const;
 
@@ -39,6 +41,10 @@ export function canAccessMonthlyRow(row: Row, profileId: string, allowed: Set<st
 }
 
 export function scopedWorkspace(scope: string, payload: any, allowed: Set<string>, profileId: string, leadership: boolean): any {
+  if (scope === "monthly_compliance" && payload && Object.hasOwn(payload, monthlyReviewKey)) {
+    payload = { ...payload };
+    delete payload[monthlyReviewKey];
+  }
   if (scope !== "monthly_compliance" && Array.isArray(payload)) payload = payload.filter(row => !row?.deletedAt);
   if (leadership) return payload;
   const filter = (rows: any) => Array.isArray(rows) ? rows.filter(row => row && typeof row === "object" && (scope === "monthly_compliance" ? canAccessMonthlyRow(row, profileId, allowed) : canAccessAnnualRow(row, profileId, allowed))) : [];
@@ -70,6 +76,12 @@ export function mergeWorkspace(scope: string, current: any, incoming: any, allow
         : previous ? canAccessAnnualRow(previous, profileId, allowed) : next.annualWorkId ? canAccessAnnualRow(next, profileId, allowed) : allowed.has(clientIdentifier(next)))) throw new Error("An annual row is outside your assigned scope.");
       if (scope === "monthly_compliance" && !previous) throw new Error("Generate this client period before editing it.");
       const candidate = { ...previous, ...(leadership ? next : redactFees(next)) };
+      if (scope === "monthly_compliance") {
+        for (const field of ["firstDataRequestedAt", "firstDataReceivedAt", "firstClaimSentAt"]) {
+          if (previous && Object.hasOwn(previous, field)) candidate[field] = previous[field];
+          else delete candidate[field];
+        }
+      }
       if (scope === "annual_accounting") validateAnnualAccountingMonths(candidate);
       if (previous) {
         for (const field of identityFields) {
@@ -92,7 +104,7 @@ export function mergeWorkspace(scope: string, current: any, incoming: any, allow
   if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) throw new Error("Monthly workspace must contain periods.");
   const result = { ...(current || {}) };
   for (const [period, rows] of Object.entries(incoming)) {
-    if (["__proto__", "constructor", "prototype"].includes(period)) throw new Error("Invalid period.");
+    if (["__proto__", "constructor", "prototype", monthlyReviewKey].includes(period)) throw new Error("Invalid period.");
     result[period] = mergeRows(result[period], rows);
   }
   return result;

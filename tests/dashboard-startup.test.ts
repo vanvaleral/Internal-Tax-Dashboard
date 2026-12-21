@@ -209,7 +209,9 @@ test("shared submenu presentation preserves primary and nested navigation withou
     assert.equal(d.w.document.querySelectorAll('.workspace-operations .submenu-secondary [data-operations-tab]').length, 4);
     const monthlyHeader = d.w.document.querySelector(".monthly-ops-heading");
     assert.ok(monthlyHeader.querySelector(".ops-mode-tabs"));
-    assert.ok(monthlyHeader.querySelector("[data-generate-monthly-period]"));
+    assert.ok(monthlyHeader.querySelector("[data-generate-monthly-period] + [data-open-monthly-claim]"));
+    assert.ok(monthlyHeader.querySelector(".toolbar:has(.ops-mode-tabs) + .toolbar > .submenu-secondary:first-child"));
+    assert.doesNotMatch(monthlyHeader.textContent, /active rows|completed hidden/);
     assert.equal(monthlyHeader.querySelector(".submenu-secondary-row"),null);
     const queue = d.w.document.querySelector(".monthly-queue-panel");
     assert.equal(queue.querySelector(".monthly-queue-head h3 + #query-input")?.getAttribute("aria-label"),"Search active queue");

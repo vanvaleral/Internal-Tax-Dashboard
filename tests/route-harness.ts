@@ -9,6 +9,7 @@ export function loadRoute(file: string, bindings: Record<string, any>) {
   const context = { exports: {} as Record<string, any>, require(name: string) {
     if (name === "next/server") return bindings[name] || { NextResponse: { json: (body: any, options: any) => ({ body, status: options?.status || 200, headers: options?.headers || {} }) }, after: () => {} };
     if (name in bindings) return bindings[name];
+    if (name === "@/lib/monthly-compliance-review" || name === "./monthly-compliance-review.ts") return loadRoute("lib/monthly-compliance-review.ts", bindings);
     if (["@/lib/read-all-pages", "@/lib/workspace-reads", "@/lib/my-work-read", "@/lib/my-work-steps", "@/lib/my-work-reminders", "@/lib/annual-sheet-read", "@/lib/workspace-security", "@/lib/feature-access", "@/lib/client-engagement", "@/lib/case-access", "@/lib/case-progress-page", "@/lib/case-activity"].includes(name)) {
       return loadRoute(`${name.replace("@/", "")}.ts`, {
         "@/lib/access": { isLeadership: (role: string) => ["leader", "supervisor", "partner", "admin"].includes(role) },

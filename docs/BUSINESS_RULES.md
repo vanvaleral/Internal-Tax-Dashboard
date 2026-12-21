@@ -26,9 +26,23 @@ This rule duplication is a major long-term risk.
   an NTPN to count as complete. A row with no applicable obligations does not
   auto-complete. Billing Created tracks preparation separately; old Reported values
   remain stored and are not interpreted as billing evidence.
-- For future delay reviews, Monthly PATCH records first observed request, data
+- For delay reviews, Monthly PATCH records first observed request, data
   receipt, positive calculation, billing creation and claim-sent times when those
   actions are saved. A missing historical timestamp is unknown, not late.
+- Monthly Review belongs to the Tax PIC recorded on the period snapshot. A final
+  submission is due when their last applicable client is complete. From the
+  16th of the following month (Asia/Jakarta), unresolved items can require
+  reasons before final completion. The 15th is an internal follow-up cutoff,
+  not a statutory deadline for every tax. Data received after the cutoff, data
+  not recorded as received, confirmed payable amounts not recorded as paid by
+  the cutoff, and billing marked `Sent to Client` more than five calendar days
+  after on-time data receipt are reviewed separately. Unobserved send dates
+  are not treated as late sends.
+- Review submissions and reasons are appended to a private section of the
+  Monthly workspace payload using its version check. General workspace reads
+  and writes do not expose or accept those records. No schema migration is
+  required. `MONTHLY_REVIEW_START_PERIOD` optionally sets the rollout floor
+  (default `2026-12`); earlier periods are not reopened by default.
 
 ## Required Future Business Rules
 

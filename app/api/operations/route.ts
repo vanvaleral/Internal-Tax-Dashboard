@@ -4,9 +4,44 @@ import { canAccessMonthlyRow, clientIdentifier, mergeWorkspace, scopedWorkspace 
 import { validateMonthlyPatch } from "@/lib/monthly-patch-validation";
 import { readOperations } from "@/lib/workspace-reads";
 import { MONTHLY_ENGAGEMENT_TYPES } from "@/lib/client-engagement";
+import { monthlyReviewKey, pendingMonthlyReview } from "@/lib/monthly-compliance-review";
 
 const scopes = new Set(["monthly_compliance", "annual_accounting", "annual_tax"]);
 
+async function submitMonthlyReview(actor: Exclude<Awaited<ReturnType<typeof currentActor>>, { error: unknown }>, body: Record<string, unknown>) {
+  if (!body.reasons || typeof body.reasons !== "object" || Array.isArray(body.reasons)) {
+    return NextResponse.json({ error: "Reasons must be provided." }, { status: 400 });
+  }
+  const reasons = body.reasons as Record<string, unknown>;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data: current, error: readError } = await actor.admin.from("operational_workspace_state").select("payload, version")
+      .eq("scope", "monthly_compliance").maybeSingle();
+    if (readError) return NextResponse.json({ error: "Monthly review could not be loaded." }, { status: 500 });
+    const payload = structuredClone(current?.payload || {});
+    const review = pendingMonthlyReview(payload, actor.profile.id);
+    if (!review || review.period !== body.period || review.phase !== body.phase ||
+      review.findings.length !== Object.keys(reasons).length || review.findings.some(item => !Object.hasOwn(reasons, item.id))) {
+      return NextResponse.json({ error: "The pending review changed.", review }, { status: 409 });
+    }
+    if (review.findings.some(item => typeof reasons[item.id] !== "string" || !(reasons[item.id] as string).trim() || (reasons[item.id] as string).length > 1000)) {
+      return NextResponse.json({ error: "Every finding requires a reason of up to 1000 characters." }, { status: 400 });
+    }
+    const submissions = payload[monthlyReviewKey] ||= {};
+    const own = submissions[actor.profile.id] ||= {};
+    const history = own[review.period] ||= [];
+    const now = new Date().toISOString();
+    history.push({ ...review, submittedAt: now, findings: review.findings.map(item => ({ ...item, reason: (reasons[item.id] as string).trim() })) });
+    const version = Number(current?.version || 0) + 1;
+    const { data: saved, error } = await actor.admin.from("operational_workspace_state")
+      .update({ payload, version, updated_at: now, updated_by_profile_id: actor.profile.id })
+      .eq("scope", "monthly_compliance").eq("version", current?.version || 0).select("version").maybeSingle();
+    if (error) return NextResponse.json({ error: "Monthly review could not be saved." }, { status: 500 });
+    if (!saved) continue;
+    await actor.admin.from("operational_workspace_audit").insert({ scope: "monthly_compliance", version, actor_profile_id: actor.profile.id, action: `submitted_review:${review.period}:${review.phase}` });
+    return NextResponse.json({ review: pendingMonthlyReview(payload, actor.profile.id), version });
+  }
+  return NextResponse.json({ error: "The workspace is busy. Try submitting again." }, { status: 503 });
+}
 
 function periodDetails(value: unknown) {
   const match = String(value || "").match(/^(\d{4})-(0[1-9]|1[0-2])$/);
@@ -77,7 +112,13 @@ function monthlySnapshotRow(client: Record<string, any>, period: NonNullable<Ret
 export async function GET(request: Request) {
   const actor = await currentActor();
   if ("error" in actor) return NextResponse.json({ error: actor.error }, { status: actor.status });
-  try { return NextResponse.json(await readOperations(actor, new URL(request.url).searchParams.get("scope"))); }
+  const params = new URL(request.url).searchParams;
+  if (params.get("review") === "1") {
+    const { data, error } = await actor.admin.from("operational_workspace_state").select("payload").eq("scope", "monthly_compliance").maybeSingle();
+    if (error) return NextResponse.json({ error: "Monthly review could not be loaded." }, { status: 500 });
+    return NextResponse.json({ review: pendingMonthlyReview(data?.payload || {}, actor.profile.id) }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+  try { return NextResponse.json(await readOperations(actor, params.get("scope"))); }
   catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 500 }); }
 }
 
@@ -85,6 +126,7 @@ export async function POST(request: Request) {
   const actor = await currentActor();
   if ("error" in actor) return NextResponse.json({ error: actor.error }, { status: actor.status });
   const body = await request.json().catch(() => ({}));
+  if (body.action === "submit-monthly-review") return submitMonthlyReview(actor, body);
   if (["preview-annual-accounting", "generate-annual-accounting"].includes(String(body.action || ""))) {
     const year = Number(body.year);
     if (!Number.isInteger(year) || year < 2000 || year > 2100) return NextResponse.json({ error: "Choose a valid annual tax year." }, { status: 400 });

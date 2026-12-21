@@ -2181,6 +2181,12 @@
       color: #1f7a4d;
       font-size: 15px;
     }
+    .matrix-cell[data-cycle-data] { position:relative; }
+    .matrix-cell[data-cycle-data][data-save-state]::after {
+      content:""; position:absolute; inset:4px 4px auto auto;
+      width:5px; height:5px; border-radius:50%; background:#b77a19;
+    }
+    .matrix-cell[data-cycle-data][data-save-state="failed"]::after { background:var(--danger,#b42332); }
 
     .attention-flag {
       font-size: 11px;
@@ -2317,13 +2323,22 @@
 
     .main:has(.monthly-ops-heading) { gap:8px; }
     .main:has(.monthly-ops-heading) > #feature-notice-root:empty { display:none; }
-    .panel.monthly-ops-heading { display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px 12px; padding:7px 10px; border-radius:14px; }
+    .panel.monthly-ops-heading { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:7px 10px; border-radius:14px; }
     .monthly-ops-heading > .toolbar { display:contents; }
     .monthly-ops-heading .ops-mode-tabs > button { min-height:30px; padding:5px 11px; font-size:11px; }
     .monthly-ops-heading .toolbar-right { flex-wrap:wrap; gap:6px; }
     .monthly-ops-heading .field { min-height:30px; padding:4px 7px; }
     .monthly-ops-heading #generate-monthly-tax-pic { max-width:160px; }
-    .monthly-ops-heading .toolbar-right > button { min-height:30px; padding:5px 10px; font-size:11px; }
+    .monthly-ops-heading .monthly-period-actions { display:inline-flex; align-items:center; gap:6px; }
+    .monthly-period-actions > button { min-height:30px; padding:5px 10px; font-size:11px; white-space:nowrap; }
+    .monthly-review-dialog { width:min(720px, calc(100% - 24px)); max-height:calc(100dvh - 24px); padding:0; border:1px solid var(--border,#d5e1d9); border-radius:16px; background:var(--panel,#fff); color:var(--text,#19352e); }
+    .monthly-review-dialog::backdrop { background:#18363870; backdrop-filter:blur(3px); }
+    .monthly-review-dialog form { display:grid; gap:14px; padding:clamp(14px,3vw,24px); }
+    .monthly-review-dialog :is(h2,p) { margin:0; }
+    .monthly-review-dialog .review-entries { display:grid; gap:8px; }
+    .monthly-review-dialog .review-entry { display:grid; gap:3px; padding:10px; border:1px solid var(--border,#d5e1d9); border-radius:8px; }
+    .monthly-review-dialog textarea { width:100%; resize:vertical; }
+    .monthly-review-dialog button { justify-self:end; }
     .panel.monthly-queue-panel { padding-block:8px; }
     .monthly-queue-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin-bottom:6px; }
     .monthly-queue-head .filter-input { margin-inline-start:auto; width:min(100%,270px); min-width:0; min-height:32px; padding:5px 9px; font-size:11px; }
@@ -4807,7 +4822,10 @@
     const operationalSaveQueues = {};
     const operationalPendingPayloads = {};
     const monthlyRowSaveQueues = new Map();
+    const monthlyDataSaves = new Map();
     const monthlyPatchFailures = new Map();
+    let monthlyReviewTimer = 0;
+    let monthlyReviewLoading = false;
     let clientMasterClients = structuredClone(clients);
     let savedTaxClaims = [];
     let expandedTaxClaimPrintsId = "";
@@ -5057,8 +5075,33 @@
         client.followUpCount = Number(client.followUpCount || 0) + 1;
       }
       client.lastUpdated = currentWorkspaceTimestamp();
-      commitUi("push");
+      saveMonthlyProgress();
       saveMonthlyClientPatch(client, { dataState: next, followUpCount: client.followUpCount, lastUpdated: client.lastUpdated }, next === "requesting" ? "request-all-data" : "");
+      commitUi("replace");
+    }
+
+    function monthlyDataSaveLabel(label, status) {
+      return label + (status === "pending" ? " (Saving...)" : status === "failed" ? " (Not saved; retry from database status)" : "");
+    }
+
+    function monthlyDataButton(row) {
+      const meta = DATA_STATE_META[clientDataState(row)];
+      const status = monthlyDataSaves.get(`${state.activeMonthlyPeriod}:${monthlyRowKey(row)}`)?.status;
+      const label = escapeAttr(monthlyDataSaveLabel(meta.label, status));
+      return `<button type="button" class="matrix-cell ${meta.className}" data-cycle-data="${escapeAttr(row.id)}" data-data-label="${escapeAttr(meta.label)}" title="${label}" aria-label="${label}" ${status ? `data-save-state="${status}"` : ""} ${status === "pending" ? 'aria-busy="true"' : ""}>${meta.icon}</button>`;
+    }
+
+    function renderMonthlyDataSave(client, period, status) {
+      if (state.activeMonthlyPeriod !== period) return;
+      document.querySelectorAll("[data-cycle-data]").forEach(button => {
+        if (button.dataset.cycleData !== client.id) return;
+        if (status) button.dataset.saveState = status;
+        else delete button.dataset.saveState;
+        if (status === "pending") button.setAttribute("aria-busy","true");
+        else button.removeAttribute("aria-busy");
+        button.title = monthlyDataSaveLabel(button.dataset.dataLabel, status);
+        button.setAttribute("aria-label",button.title);
+      });
     }
 
     function clientFormTarget() {
@@ -5453,13 +5496,23 @@
       return new Date().toLocaleString("sv-SE").replace("T", " ").slice(0, 16);
     }
 
-    function saveMonthlyClientPatch(client, changes, action = "") {
-      if (!state.activeMonthlyPeriod || !client) return Promise.resolve();
-      const period = state.activeMonthlyPeriod;
+    function saveMonthlyClientPatch(client, changes, action = "", period = state.activeMonthlyPeriod) {
+      if (!period || !client || IS_OFFLINE_DEMO) return Promise.resolve();
       const rowId = monthlyRowKey(client);
       if (!rowId) return Promise.resolve();
       const failureKey = `${period}:${rowId}`;
       const issueScope = `Monthly Compliance - ${displayClientName(client)}`;
+      const dataSave = Object.hasOwn(changes, "dataState") ? { status:"pending" } : null;
+      if (dataSave) {
+        monthlyDataSaves.set(failureKey, dataSave);
+        renderMonthlyDataSave(client, period, dataSave.status);
+      }
+      const settleData = status => {
+        if (!dataSave || monthlyDataSaves.get(failureKey) !== dataSave) return;
+        if (status) dataSave.status = status;
+        else monthlyDataSaves.delete(failureKey);
+        renderMonthlyDataSave(client, period, status);
+      };
       const previousSave = monthlyRowSaveQueues.get(failureKey) || Promise.resolve();
       const nextSave = previousSave.catch(() => {}).then(async () => {
         setDatabaseStatus("updating");
@@ -5477,20 +5530,120 @@
             monthlyPatchFailures.delete(failureKey);
             clearSyncFailure(issueScope);
             setDatabaseStatus("connected");
+            settleData("");
+            scheduleMonthlyReview();
             return;
           } catch (error) {
             lastError = error;
             if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
           }
         }
-        monthlyPatchFailures.set(failureKey, { client, changes, action });
+        monthlyPatchFailures.set(failureKey, { client, changes, action, period });
         markSyncFailure(issueScope, lastError);
         setDatabaseStatus("failed");
+        settleData("failed");
       });
       monthlyRowSaveQueues.set(failureKey, nextSave);
       return nextSave.finally(() => {
         if (monthlyRowSaveQueues.get(failureKey) === nextSave) monthlyRowSaveQueues.delete(failureKey);
       });
+    }
+
+    function scheduleMonthlyReview() {
+      if (IS_OFFLINE_DEMO || IS_CASES_FULLSCREEN || startupPending || !window.WorkspaceFeatures?.can("operations")) return;
+      clearTimeout(monthlyReviewTimer);
+      monthlyReviewTimer = setTimeout(checkMonthlyReview, 450);
+    }
+
+    async function checkMonthlyReview() {
+      if (monthlyReviewLoading || document.getElementById("monthly-review-dialog")?.open) return;
+      monthlyReviewLoading = true;
+      try {
+        const response = await appFetch("/api/operations?review=1", { cache:"no-store" });
+        if (response.ok) renderMonthlyReview((await response.json()).review);
+      } catch (error) {
+        console.warn("[monthly review] check failed", error);
+      } finally {
+        monthlyReviewLoading = false;
+      }
+    }
+
+    function renderMonthlyReview(review, drafts = {}) {
+      let dialog = document.getElementById("monthly-review-dialog");
+      if (!review) {
+        if (dialog?.open) dialog.close();
+        dialog?.remove();
+        return;
+      }
+      if (!dialog) {
+        dialog = document.createElement("dialog");
+        dialog.id = "monthly-review-dialog";
+        dialog.className = "monthly-review-dialog";
+        dialog.setAttribute("aria-labelledby", "monthly-review-title");
+        dialog.addEventListener("cancel", event => event.preventDefault());
+        document.body.append(dialog);
+      }
+      const idDate = date => date.split("-").reverse().join("/");
+      const explanation = item => item.kind === "billing" ? `Billing dikirim ${item.days} hari setelah data diterima`
+        : item.kind === "data" ? (item.state === "missing" ? "Data belum tercatat diterima" : "Data diterima setelah batas internal")
+        : (item.state === "missing" ? "Pembayaran belum tercatat" : "Pembayaran tercatat setelah batas internal");
+      dialog.innerHTML = safeHtml(`
+        <form>
+          <header>
+            <h2 id="monthly-review-title">Review Pekerjaan Bulanan</h2>
+            <p><strong>${escapeHtml(review.label)}</strong> &middot; ${review.completed} dari ${review.total} klien selesai</p>
+            <p class="subline">Batas tindak lanjut internal: ${escapeHtml(idDate(review.cutoff))}. Isi semua alasan sebelum melanjutkan.</p>
+          </header>
+          <div class="review-entries">${review.findings.map((item, index) => `
+            <div class="review-entry">
+              <strong>${escapeHtml(item.client)}</strong>
+              <span>${escapeHtml(explanation(item))}${item.date ? ` &middot; ${escapeHtml(idDate(item.date))}` : ""}</span>
+              <label for="monthly-review-reason-${index}">Alasan</label>
+              <textarea id="monthly-review-reason-${index}" class="field" rows="2" required maxlength="1000"></textarea>
+            </div>`).join("") || '<p>Tidak ada keterlambatan baru yang memerlukan alasan.</p>'}</div>
+          <p class="subline" role="status"></p>
+          <button type="submit" class="solid-btn">Kirim Review</button>
+        </form>`);
+      const form = dialog.querySelector("form");
+      const inputs = Array.from(form.querySelectorAll("textarea"));
+      const button = form.querySelector("button");
+      const status = form.querySelector("[role=status]");
+      const syncButton = () => { button.disabled = inputs.some(input => !input.value.trim()); };
+      inputs.forEach((input, index) => { input.value = drafts[review.findings[index].id] || ""; });
+      form.addEventListener("input", syncButton);
+      syncButton();
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (button.disabled) return;
+        button.disabled = true;
+        inputs.forEach(input => { input.readOnly = true; });
+        status.textContent = "Menyimpan review...";
+        const reasons = Object.fromEntries(review.findings.map((item, index) => [item.id, inputs[index].value.trim()]));
+        try {
+          const response = await appFetch("/api/operations", {
+            method:"POST", headers:{ "Content-Type":"application/json" },
+            body:JSON.stringify({ action:"submit-monthly-review", period:review.period, phase:review.phase, reasons })
+          }, "", { trackUpdate:false });
+          const result = await response.json();
+          if (response.ok) {
+            operationalVersions.monthly_compliance = Math.max(operationalVersions.monthly_compliance || 0, result.version || 0);
+            renderMonthlyReview(result.review);
+            return;
+          }
+          if (response.status === 409 && Object.hasOwn(result, "review")) {
+            renderMonthlyReview(result.review, review.period === result.review?.period ? reasons : {});
+            const nextStatus = dialog.querySelector("[role=status]");
+            if (dialog.open && nextStatus) nextStatus.textContent = "Isi review berubah. Periksa kembali sebelum mengirim.";
+            return;
+          }
+          throw new Error("Review save failed");
+        } catch {
+          status.textContent = "Review belum tersimpan. Coba kirim lagi.";
+          inputs.forEach(input => { input.readOnly = false; });
+          syncButton();
+        }
+      });
+      if (!dialog.open) dialog.showModal();
     }
 
     function openMonthlyPeriod(period) {
@@ -8309,7 +8462,6 @@
       const taxPicOptions = staffDirectory.filter((person) => person.team_division === "Tax Team" && person.directory_active !== false);
       const currentTaxPic = taxPicOptions.find((person) => (person.display_name || person.full_name) === state.selectedPic);
       const generationTargetId = state.monthlyGenerationTargetId || currentTaxPic?.id || "";
-      const completedHiddenCount = allVisibleClientsIncludingCompleted().filter((item) => isClientCompleted(item)).length;
       const promptedClient = state.completionPromptClientId
         ? clients.find((item) => item.id === state.completionPromptClientId)
         : null;
@@ -8362,11 +8514,10 @@
                 <button class="${state.operationsMode === "monthly" ? "solid-btn" : "ghost-btn"}" data-operations-mode="monthly">Monthly Compliance</button>
                 <button class="${state.operationsMode === "annual" ? "solid-btn" : "ghost-btn"}" data-operations-mode="annual">Annual Compliance</button>
               </div>
-              <div class="toolbar-right">
-                ${state.operationsMode === "monthly" && !IS_OFFLINE_DEMO ? '<button type="button" class="ghost-btn" data-open-monthly-claim>Create Tax Claim</button>' : ""}
-                <span class="pill neutral">${state.operationsMode === "monthly" ? `${list.length} active rows` : `${annualSource.length} annual rows`}</span>
-                <span class="pill ${state.operationsMode === "monthly" ? (completedHiddenCount ? "warning" : "accent") : (annualPendingCount ? "warning" : "accent")}">${state.operationsMode === "monthly" ? `${completedHiddenCount} completed hidden` : `${annualPendingCount} still open`}</span>
-              </div>
+              ${state.operationsMode === "annual" ? `<div class="toolbar-right">
+                <span class="pill neutral">${annualSource.length} annual rows</span>
+                <span class="pill ${annualPendingCount ? "warning" : "accent"}">${annualPendingCount} still open</span>
+              </div>` : ""}
             </div>
             <div class="toolbar${state.operationsMode === "monthly" ? "" : " submenu-secondary-row"}">
               <div class="workspace-tabs submenu-secondary" role="group" aria-label="${state.operationsMode === "monthly" ? "Monthly compliance views" : "Annual compliance team"}">
@@ -8380,7 +8531,14 @@
                   <button class="${state.annualTeam === "tax" ? "solid-btn" : "ghost-btn"}" data-annual-team="tax">Tax Team</button>
                 `}
               </div>
-              ${state.operationsMode === "monthly" ? `<div class="toolbar-right">${hasLeadershipAccess() ? `<label class="subline">Tax PIC <select id="generate-monthly-tax-pic" class="field">${taxPicOptions.map((person) => `<option value="${person.id}" ${person.id === generationTargetId ? "selected" : ""}>${escapeHtml(person.display_name || person.full_name)}</option>`).join("")}</select></label>` : ``}<label class="subline">Period <input id="generate-monthly-period" class="field" type="month" value="${new Date().toISOString().slice(0, 7)}" /></label><button class="solid-btn" data-generate-monthly-period="yes">Generate Month</button></div>` : ``}
+              ${state.operationsMode === "monthly" ? `<div class="toolbar-right">
+                ${hasLeadershipAccess() ? `<label class="subline">Tax PIC <select id="generate-monthly-tax-pic" class="field">${taxPicOptions.map((person) => `<option value="${person.id}" ${person.id === generationTargetId ? "selected" : ""}>${escapeHtml(person.display_name || person.full_name)}</option>`).join("")}</select></label>` : ""}
+                <label class="subline">Period <input id="generate-monthly-period" class="field" type="month" value="${new Date().toISOString().slice(0, 7)}" /></label>
+                <div class="monthly-period-actions">
+                  <button type="button" class="solid-btn" data-generate-monthly-period="yes">Generate Month</button>
+                  ${!IS_OFFLINE_DEMO ? '<button type="button" class="ghost-btn" data-open-monthly-claim>Create Tax Claim</button>' : ""}
+                </div>
+              </div>` : ""}
             </div>
           </section>
 
@@ -8482,7 +8640,7 @@
                           <td>${row.taxPic}</td>
                           <td>${row.accountingPic}</td>
                           <td class="center-cell">
-                            <button class="matrix-cell ${DATA_STATE_META[clientDataState(row)].className}" data-cycle-data="${row.id}" title="${DATA_STATE_META[clientDataState(row)].label}">${DATA_STATE_META[clientDataState(row)].icon}</button>
+                            ${monthlyDataButton(row)}
                           </td>
                           ${OBLIGATIONS.map((key) => `
                             <td class="matrix-status-cell">
@@ -8579,7 +8737,7 @@
                             <div class="subline">${row.month} ${row.year} / ${row.taxPic} / ${row.accountingPic}</div>
                           </div>
                           <div style="display:flex; align-items:center; gap:8px;">
-                            <button class="matrix-cell ${DATA_STATE_META[clientDataState(row)].className}" data-cycle-data="${row.id}" title="${DATA_STATE_META[clientDataState(row)].label}">${DATA_STATE_META[clientDataState(row)].icon}</button>
+                            ${monthlyDataButton(row)}
                             <button class="tiny-btn" data-row-toggle="${row.id}">${rowExpanded ? "Hide" : "Open"}</button>
                           </div>
                         </div>
@@ -13133,7 +13291,7 @@
         if (state.syncIssues.length) {
           if (window.confirm(`Changes needing attention:\n\n${state.syncIssues.map(issue => `${issue.scope}: ${issue.message}`).join("\n")}\n\nRetry pending changes? Conflicting fields will not be overwritten.`)) {
             for (const [scope, failed] of Object.entries(operationalFailed)) queueWorkspaceSave(scope, failed.payload);
-            for (const failed of monthlyPatchFailures.values()) saveMonthlyClientPatch(failed.client, failed.changes, failed.action);
+            for (const failed of monthlyPatchFailures.values()) saveMonthlyClientPatch(failed.client, failed.changes, failed.action, failed.period);
             state.myWork.filter(task => task.pendingSync && !task.saving && !task.syncConflict).forEach(task => saveMyWorkTaskToDatabase(task));
           }
         } else {
@@ -15909,6 +16067,7 @@
       if (window.WorkspaceStartup) window.WorkspaceStartup.ready();
       else window.WorkspaceBoot?.report("dashboard:ready");
       if (!IS_OFFLINE_DEMO) startDashboardPresence();
+      scheduleMonthlyReview();
       if (scopedWorkspaceReads && state.currentView === "my-work-view" && state.myWorkTab === "archived") loadMyWorkArchive();
       const remainingLoads = [];
       if (!clientsLoadedFromDatabase) remainingLoads.push(() => loadSharedClients(true));
@@ -15940,9 +16099,11 @@
     window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       refreshDatabaseStatus(true);
+      scheduleMonthlyReview();
     }, 300000);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible") return;
+      scheduleMonthlyReview();
       window.WorkspaceFeatures.refresh().catch(error => console.warn("[feature access] refresh failed", error));
       loadSharedClients(true);
       loadSharedCases(true);
