@@ -4,7 +4,7 @@
 
   function create(live) {
     const {
-      state, allocationChanged, allocationPicCounts, allocationRows, captureVirtualTableScrollPositions, compareText, escapeAttr, escapeHtml,
+      state, allocationChanged, allocationEngagementTypes, normalizeAllocationEngagement, allocationPicCounts, allocationRows, captureVirtualTableScrollPositions, compareText, escapeAttr, escapeHtml,
       hasLeadershipAccess, isActiveClientRecord, optionsMarkup, parseCaseSheetClipboard, persistDemoState,
       restoreVirtualTableScrollPositions, safeHtml, sortHeader, splitBusinessName, syncBrowserHistory,
       virtualSpacer, windowedRows
@@ -53,6 +53,8 @@
       const isMobileLayout = window.matchMedia("(max-width: 760px)").matches;
       const allocationOrder = state.sorts.allocation.key === "createdAt" ? (state.sorts.allocation.dir === "asc" ? "oldest" : "newest") : state.sorts.allocation.key === "form" && state.sorts.allocation.dir === "asc" ? "form" : "column";
       const pendingChanges = rows.filter(allocationChanged).length;
+      const types = allocationEngagementTypes();
+      const engagements = normalizeAllocationEngagement(state.allocationEngagementFilter);
 
       root.innerHTML = safeHtml(`
         <div class="workspace-frame workspace-management">
@@ -67,7 +69,10 @@
                 <select id="allocation-tax-filter" class="filter-select" aria-label="Filter by Tax PIC"><option value="all">All Tax PIC</option><option value="__no_pic__" ${state.allocationTaxFilter === "__no_pic__" ? "selected" : ""}>No PIC</option>${allocationTaxOptions.map((pic) => `<option value="${escapeAttr(pic)}" ${state.allocationTaxFilter === pic ? "selected" : ""}>${escapeHtml(pic)}</option>`).join("")}</select>
                 <label class="pill neutral allocation-filter-mode" title="Unchecked: use saved Current PIC. Checked: use proposed Next PIC."><input id="allocation-filter-next-pic" type="checkbox" ${state.allocationFilterNextPic ? "checked" : ""} /> Filter by Next PIC</label>
                 <select id="allocation-order" class="filter-select" aria-label="Allocation row order" title="Date added means the original Client Master creation date, not the latest PIC update."><option value="form" ${allocationOrder === "form" ? "selected" : ""}>Company form / name</option><option value="oldest" ${allocationOrder === "oldest" ? "selected" : ""}>Oldest added first</option><option value="newest" ${allocationOrder === "newest" ? "selected" : ""}>Newest added first</option>${allocationOrder === "column" ? '<option value="column" selected disabled>Column sort</option>' : ""}</select>
-                <select id="allocation-engagement-filter" class="filter-select" aria-label="Filter client engagement">${[["all","All engagements"],["contract","Contract clients only"],["free_of_charge","Free of Charge clients only"],["on_demand","On Demand clients only"]].map(([value,label]) => `<option value="${value}" ${state.allocationEngagementFilter === value ? "selected" : ""}>${label}</option>`).join("")}</select>
+                <details id="allocation-engagement-filter" class="allocation-engagement-filter">
+                  <summary class="filter-select">${engagements.length === types.length ? "All engagements" : `${escapeHtml(window.WorkspaceLanguage?.t("Engagements") || "Engagements")} (${engagements.length}/${types.length})`}</summary>
+                  <div class="allocation-engagement-options">${types.map(([value,label]) => `<label><input type="checkbox" data-allocation-engagement value="${value}" ${engagements.includes(value) ? "checked" : ""} /> ${label}</label>`).join("")}</div>
+                </details>
                 <input id="allocation-query" class="filter-input" type="text" placeholder="Search client, code, current PIC, next PIC" value="${state.allocationQuery}" />
               </div>
               <div class="toolbar-right">
@@ -298,6 +303,8 @@
     }
 
     document.addEventListener("pointerdown", event => {
+      const engagementMenu = document.querySelector("#allocation-engagement-filter[open]");
+      if (engagementMenu && !engagementMenu.contains(event.target)) engagementMenu.open = false;
       const cell = event.target.closest?.("[data-allocation-cell]");
       if (!cell) { if (!event.target.closest?.(".allocation-sheet")) clearAllocationSheetRange(); return; }
       if (event.button !== undefined && event.button !== 0) return;
@@ -321,6 +328,13 @@
       if (cell && !allocationSheetDrag && !cell.classList.contains("allocation-range-selected")) selectAllocationSheetRange(cell);
     });
     document.addEventListener("keydown", event => {
+      const engagementMenu = event.target.closest?.("#allocation-engagement-filter[open]");
+      if (event.key === "Escape" && engagementMenu) {
+        event.preventDefault();
+        engagementMenu.open = false;
+        engagementMenu.querySelector("summary").focus();
+        return;
+      }
       const cell = event.target.closest?.("[data-allocation-cell]");
       if (!cell || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "Escape") { clearAllocationSheetRange(); cell.focus({ preventScroll:true }); event.preventDefault(); return; }

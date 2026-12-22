@@ -2650,6 +2650,13 @@
     .allocation-bulk-toolbar { padding:10px; margin:0 0 10px; border:1px solid var(--line); border-radius:10px; background:var(--accent-soft); }
     .allocation-filter-mode { min-height:32px; cursor:pointer; white-space:nowrap; }
     .allocation-filter-mode input { accent-color:var(--accent); cursor:pointer; }
+    .allocation-engagement-filter { position:relative; }
+    .allocation-engagement-filter summary { display:flex; align-items:center; min-height:32px; gap:8px; cursor:pointer; white-space:nowrap; list-style:none; }
+    .allocation-engagement-filter summary::-webkit-details-marker { display:none; }
+    .allocation-engagement-filter summary::after { content:""; width:5px; height:5px; border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg); margin-top:-3px; }
+    .allocation-engagement-options { position:absolute; z-index:12; inset-block-start:calc(100% + 4px); inset-inline-start:0; min-width:max-content; display:grid; gap:2px; padding:5px; background:var(--panel,#fff); border:1px solid var(--line); border-radius:9px; box-shadow:0 8px 20px #152c2b18; }
+    .allocation-engagement-options label { display:flex; align-items:center; gap:8px; padding:5px 8px; min-height:32px; cursor:pointer; white-space:nowrap; }
+    .allocation-engagement-options input { accent-color:var(--accent); }
     @media (pointer:coarse) { .allocation-filter-mode { min-height:44px; } }
     .allocation-sheet-help { display:flex; flex-wrap:wrap; align-items:center; gap:8px 20px; padding:9px 12px; border:1px solid var(--line); border-bottom:0; background:var(--accent-soft); color:var(--muted); font-size:11px; }
     .allocation-sheet-help strong { color:var(--accent-strong); }
@@ -4711,7 +4718,7 @@
       allocationAccFilter: persistedDemoState?.ui?.allocationAccFilter || "all",
       allocationTaxFilter: persistedDemoState?.ui?.allocationTaxFilter || "all",
       allocationFilterNextPic: persistedDemoState?.ui?.allocationFilterNextPic === true,
-      allocationEngagementFilter: persistedDemoState?.ui?.allocationEngagementFilter || "all",
+      allocationEngagementFilter: normalizeAllocationEngagement(persistedDemoState?.ui?.allocationEngagementFilter),
       allocationYear: Number(persistedDemoState?.ui?.allocationYear || new Date().getFullYear()),
       allocationShowChangedOnly: typeof persistedDemoState?.ui?.allocationShowChangedOnly === "boolean" ? persistedDemoState.ui.allocationShowChangedOnly : false,
       allocationDrafts: persistedDemoState?.ui?.allocationDrafts || {},
@@ -6231,8 +6238,19 @@
       });
     }
 
+    function allocationEngagementTypes() {
+      return [["contract","Contract"], ["free_of_charge","Free of Charge"], ["on_demand","On Demand"]];
+    }
+
+    function normalizeAllocationEngagement(value) {
+      const keys = allocationEngagementTypes().map(([key]) => key);
+      if (Array.isArray(value)) return keys.filter(key => value.includes(key));
+      return keys.includes(value) ? [value] : keys;
+    }
+
     function allocationRows() {
       const query = state.allocationQuery.trim().toLowerCase();
+      const engagements = new Set(normalizeAllocationEngagement(state.allocationEngagementFilter));
       return sortClientMasterRows(clientMasterClients.filter(isActiveClientRecord)
         .filter((client) => hasLeadershipAccess() || client.taxPic === state.selectedPic || client.accountingPic === state.selectedPic)
         .filter((client) => {
@@ -6243,7 +6261,7 @@
           const taxPic = state.allocationFilterNextPic ? draft.nextTaxPic ?? client.taxPic : client.taxPic;
           if (state.allocationAccFilter === "__no_pic__" ? Boolean(accPic) : state.allocationAccFilter !== "all" && accPic !== state.allocationAccFilter) return false;
           if (state.allocationTaxFilter === "__no_pic__" ? Boolean(taxPic) : state.allocationTaxFilter !== "all" && taxPic !== state.allocationTaxFilter) return false;
-          if (state.allocationEngagementFilter !== "all" && (client.engagementType || "contract") !== state.allocationEngagementFilter) return false;
+          if (!engagements.has(client.engagementType || "contract")) return false;
           if (!query) return true;
           return [
             client.clientCode,
@@ -6340,12 +6358,15 @@
 
     function allocationPreviewSnapshot() {
       const rows = allocationRows();
+      const engagementTypes = allocationEngagementTypes();
+      const engagements = normalizeAllocationEngagement(state.allocationEngagementFilter);
+      const engagementLabel = engagements.length === engagementTypes.length ? "All" : engagementTypes.filter(([key]) => engagements.includes(key)).map(([, label]) => label).join(", ") || "None";
       const order = {code:"Code",form:"Company form / name",name:"Client name",createdAt:"Date added",accPic:"Current ACC PIC",taxPic:"Current Tax PIC",nextAccPic:"Next ACC PIC",nextTaxPic:"Next Tax PIC",status:"Status"}[state.sorts.allocation.key] || state.sorts.allocation.key;
       const filters = [
         `PIC filter: ${state.allocationFilterNextPic ? "Next PIC" : "Current PIC"}`,
         `ACC: ${state.allocationAccFilter === "all" ? "All PICs" : state.allocationAccFilter === "__no_pic__" ? "No PIC" : state.allocationAccFilter}`,
         `Tax: ${state.allocationTaxFilter === "all" ? "All PICs" : state.allocationTaxFilter === "__no_pic__" ? "No PIC" : state.allocationTaxFilter}`,
-        `Engagement: ${{all:"All",contract:"Contract",free_of_charge:"Free of Charge",on_demand:"On Demand"}[state.allocationEngagementFilter] || "All"}`,
+        `Engagement: ${engagementLabel}`,
         `Order: ${order} (${state.sorts.allocation.dir === "asc" ? "ascending" : "descending"})`
       ];
       if (state.allocationQuery.trim()) filters.push(`Search: ${state.allocationQuery.trim()}`);
@@ -7593,7 +7614,7 @@
         }
         // The roster and clients may be replaced by background reads after the sheet is created.
         allocationSheet = window.AllocationSheet.create({
-          state, allocationChanged, allocationPicCounts, allocationRows, captureVirtualTableScrollPositions, compareText, escapeAttr, escapeHtml,
+          state, allocationChanged, allocationEngagementTypes, normalizeAllocationEngagement, allocationPicCounts, allocationRows, captureVirtualTableScrollPositions, compareText, escapeAttr, escapeHtml,
           hasLeadershipAccess, isActiveClientRecord, optionsMarkup, parseCaseSheetClipboard, persistDemoState,
           restoreVirtualTableScrollPositions, safeHtml, sortHeader, splitBusinessName, syncBrowserHistory,
           virtualSpacer, windowedRows,
@@ -13248,7 +13269,7 @@
       if (IS_OFFLINE_DEMO && Array.isArray(snapshot.announcements)) state.announcements = snapshot.announcements;
       state.allocationQuery = snapshot.allocationQuery || "";
       if (typeof snapshot.allocationFilterNextPic === "boolean") state.allocationFilterNextPic = snapshot.allocationFilterNextPic;
-      state.allocationEngagementFilter = ["all", "contract", "free_of_charge", "on_demand"].includes(snapshot.allocationEngagementFilter) ? snapshot.allocationEngagementFilter : "all";
+      state.allocationEngagementFilter = normalizeAllocationEngagement(snapshot.allocationEngagementFilter);
       state.allocationShowChangedOnly = typeof snapshot.allocationShowChangedOnly === "boolean" ? snapshot.allocationShowChangedOnly : state.allocationShowChangedOnly;
       if (snapshot.allocationDraftEpoch === state.allocationDraftEpoch) state.allocationDrafts = snapshot.allocationDrafts || state.allocationDrafts;
       state.allocationLastReport = snapshot.allocationLastReport || state.allocationLastReport;
@@ -15495,10 +15516,24 @@
         return;
       }
 
-      if (target instanceof HTMLSelectElement && ["allocation-acc-filter", "allocation-tax-filter", "allocation-engagement-filter"].includes(target.id)) {
+      if (target.matches("[data-allocation-engagement]")) {
+        const menu = target.closest(".allocation-engagement-filter");
+        const choices = [...menu.querySelectorAll("[data-allocation-engagement]")].filter(input => input.checked).map(input => input.value);
+        state.allocationEngagementFilter = normalizeAllocationEngagement(choices);
+        state.tableViewport["allocation-clients"] = 0;
+        state.virtualScrollTop = { ...(state.virtualScrollTop || {}), "allocation-clients": 0 };
+        commitUi("replace");
+        const refreshed = document.getElementById("allocation-engagement-filter");
+        if (refreshed) {
+          refreshed.open = true;
+          refreshed.querySelector(`[data-allocation-engagement][value="${target.value}"]`)?.focus({preventScroll:true});
+        }
+        return;
+      }
+
+      if (target instanceof HTMLSelectElement && ["allocation-acc-filter", "allocation-tax-filter"].includes(target.id)) {
         if (target.id === "allocation-acc-filter") state.allocationAccFilter = target.value || "all";
         if (target.id === "allocation-tax-filter") state.allocationTaxFilter = target.value || "all";
-        if (target.id === "allocation-engagement-filter") state.allocationEngagementFilter = target.value || "all";
         state.tableViewport["allocation-clients"] = 0;
         state.virtualScrollTop = { ...(state.virtualScrollTop || {}), "allocation-clients": 0 };
         commitUi("replace");

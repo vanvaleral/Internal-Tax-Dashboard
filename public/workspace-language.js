@@ -289,6 +289,7 @@
     "Unchecked: use saved Current PIC. Checked: use proposed Next PIC.": "Tidak dicentang: gunakan PIC yang tersimpan. Dicentang: gunakan usulan PIC berikutnya.",
     "Date added means the original Client Master creation date, not the latest PIC update.": "Tanggal penambahan adalah tanggal data klien pertama kali dibuat, bukan tanggal perubahan PIC terakhir.",
     "Filter client engagement": "Filter kategori klien", "Allocation row order": "Urutan daftar alokasi",
+    "All engagements": "Semua kategori klien", "Engagements": "Kategori klien",
     "Preview the filtered allocation on Legal paper, then print or download PDF": "Lihat pratinjau alokasi sesuai filter pada kertas Legal, lalu cetak atau unduh PDF.",
     "Discard all unsaved PIC drafts, including clients hidden by filters": "Batalkan semua perubahan PIC yang belum tersimpan, termasuk untuk klien yang tersembunyi oleh filter.",
     "Intended team": "Tim Tujuan", "Reason flagged": "Alasan Ditandai",

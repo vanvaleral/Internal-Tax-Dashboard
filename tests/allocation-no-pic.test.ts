@@ -504,6 +504,17 @@ test("Allocation PIC totals exclude inactive clients and follow engagement, comb
       const counts=[...d.w.document.querySelectorAll(`[data-allocation-pic-team="${team}"] [data-allocation-summary-pic] strong`)];
       assert.equal(counts.reduce((sum:number,node:any)=>sum+Number(node.textContent),0),4);
     }
+    const category = (value:string) => d.w.document.querySelector(`[data-allocation-engagement][value="${value}"]`);
+    assert.equal(category("contract").checked && category("free_of_charge").checked && category("on_demand").checked,true);
+    category("on_demand").click();
+    assert.deepEqual(Array.from(d.api.state.allocationEngagementFilter),["contract","free_of_charge"]);
+    assert.equal(d.api.allocationRows().length,3);
+    assert.equal(picCount(d,"acc","Dina"),1);
+    assert.equal(picCount(d,"tax","Bagus"),2);
+    assert.equal(d.w.document.getElementById("allocation-engagement-filter").open,true);
+    category("contract").click();
+    category("free_of_charge").click();
+    assert.equal(d.api.allocationRows().length,0);
     d.api.state.allocationEngagementFilter="contract";d.api.renderAllocation();
     assert.equal(picCount(d,"acc","Ivan"),1);assert.equal(picCount(d,"acc","Dina"),0);assert.equal(picCount(d,"tax","Bagus"),2);
     d.api.state.allocationEngagementFilter="free_of_charge";d.api.renderAllocation();assert.equal(picCount(d,"acc","Dina"),1);assert.equal(picCount(d,"tax","Denny"),1);assert.equal(picCount(d,"tax","Bagus"),0);

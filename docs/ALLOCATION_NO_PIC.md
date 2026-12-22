@@ -37,8 +37,10 @@ count. Names are grouped case-insensitively with trimmed/collapsed whitespace, s
 case variants are not counted as different people. No PIC is not a staff record.
 
 Counts use the same active, permission-scoped, fully filtered records as the
-Allocation list, not only its rendered/windowed rows. Contract/Free of Charge/
-On Demand follow the engagement filter; inactive clients never count. Search,
+Allocation list, not only its rendered/windowed rows. The engagement checklist
+can show Contract, Free of Charge, and On Demand in any combination. Clearing
+every box shows no rows; all three are initially selected. PIC totals and the
+PDF preview use the same selection. Inactive clients never count. Search,
 both PIC filters and Changed only also apply. Each client contributes exactly
 once per division, including unassigned clients, so either division totals the
 Visible Clients count. The saved count remains authoritative until Apply succeeds
