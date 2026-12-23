@@ -1809,6 +1809,11 @@
     .case-sheet-date button svg { width:14px; height:14px; }
     .case-sheet-date-picker { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
     .case-sheet [readonly] { cursor:default; }
+    .case-sheet .case-idle { overflow:hidden; white-space:nowrap; line-height:21px; cursor:text; }
+    .case-sheet .case-idle:empty::before { content:attr(data-placeholder); color:var(--muted); }
+    .case-sheet .case-idle[data-case-sheet-date]::after { content:""; float:right; width:11px; height:10px; margin:4px 2px; border:1px solid var(--muted); border-radius:2px; box-shadow:inset 0 3px var(--panel-solid), inset 0 4px var(--muted); }
+    .case-sheet .case-idle.inline-select { cursor:pointer; }
+    .case-sheet .case-idle.inline-select::after { content:""; float:right; width:6px; height:6px; border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg); margin:5px 2px; }
     .case-sheet .case-inline-readonly { padding:6px 9px; display:block; font-size:12px; overflow:hidden; text-overflow:ellipsis; }
     .case-sheet-row-toggle { display:flex; align-items:center; justify-content:center; gap:4px; width:100%; height:35px; border:0; background:transparent; color:var(--muted); font:inherit; font-size:11px; font-variant-numeric:tabular-nums; cursor:pointer; }
     .case-sheet thead th:first-child { text-align:center; padding:0; }
@@ -1854,6 +1859,7 @@
     .case-inline-field { width:100%; min-width:86px; height:26px; padding:3px 5px; border:1px solid transparent; border-radius:5px; color:var(--ink); background:transparent; font-size:12px; }
     .case-inline-field:focus { border-color:var(--accent); background:var(--panel-solid); outline:0; }
     .case-inline-field.case-client-field { min-width:170px; font-weight:700; }
+    .case-sheet .case-inline-readonly.case-client-field { font-weight:700; }
     .case-inline-field.case-note-field { min-width:130px; }
     .case-inline-date { min-width:118px; }
     .case-inline-readonly { padding:3px 5px; color:var(--muted); font-size:12px; white-space:nowrap; }
@@ -9300,13 +9306,18 @@
       tray.before(picker);
     }
 
-    function decorateCaseMobileCards(root) {
+    const casePhoneQuery = "(max-width: 600px)";
+    window.matchMedia(casePhoneQuery).addEventListener("change", () => {
+      if (state.currentView === "cases-view") renderCases();
+    });
+    function decorateCaseMobileCards(root, singleRow) {
       const table = root.querySelector(".case-sheet");
       if (!table) return;
       const headers = [...table.tHead.rows[0].cells].map(cell => cell.querySelector("button")?.firstChild?.textContent.trim() || "");
       const assessment = table.classList.contains("case-assessment-register");
       const overviewFields = new Set(["letterNumber", "dueDate", "taxYear", "taxPicProfileId", "accountingPicProfileId"]);
-      for (const row of table.querySelectorAll("tbody > tr.case-main-row")) {
+      for (const row of singleRow ? [singleRow] : table.querySelectorAll("tbody > tr.case-main-row")) {
+        row.querySelectorAll(".case-card-title,.case-card-value").forEach(node => node.remove());
         const cells = [...row.cells];
         cells.slice(2).forEach((cell, index) => {
           const column = index + 2;
@@ -9516,30 +9527,41 @@
       const root = rootOverride || document.getElementById("cases-view");
       const previousViewport = root.querySelector('[data-virtual-table="cases"],[data-case-assessment-viewport]');
       const previousScrollLeft = previousViewport?.scrollLeft || 0;
-      const previousAssessmentTop=previousViewport?.hasAttribute('data-case-assessment-viewport')?previousViewport.scrollTop:0;
+      const previousTop = previousViewport?.scrollTop || 0;
+      const phone = window.matchMedia(casePhoneQuery).matches;
       const toolIcon = (path) => `<svg class="case-tool-icon" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
       const columnGroup = (field) => ["taxPic", "accountingPic", "inspectorPic"].includes(field) ? "ownership" : ["dueDate", "deadline", "completionDate", "taxYear", "sphpDate", "completionNotes"].includes(field) ? "tracking" : "reference";
       const groupStart = (index) => index > 0 && columnGroup(columns[index][0]) !== columnGroup(columns[index - 1][0]);
       const categoryCount = (name) => scopedCases.filter(item => (item.caseCategory || "Himbauan") === name).length;
-      const inlineCaseInput = (item, field, type = "text") => {
+      const idleCell = (item, field, value, label, kind) => {
+        const saving = caseSheetPending.get(item)?.values.has(field);
+        const placeholder = kind === "date" ? "dd/mm/yyyy" : field === "clientName" ? "Choose a client to save" : "";
+        return `<span class="case-idle ${kind === "pic" ? "inline-select" : "case-inline-field"}" tabindex="0" role="button" aria-label="${escapeAttr(label)}" data-case-sheet-id="${escapeAttr(item.id)}" data-case-sheet-field="${field}" data-placeholder="${placeholder}" ${kind === "date" ? "data-case-sheet-date" : ""} ${saving ? 'data-saving="true" aria-busy="true"' : ""}>${escapeHtml(value)}</span>`;
+      };
+      const inlineCaseInput = (item, field, type = "text", editing = phone) => {
         if (!canEditCaseRecord(item)) return `<span class="case-inline-readonly">${escapeHtml(caseSheetDisplayValue(item, field) || "-")}</span>`;
         const date = type === "date", saving = caseSheetPending.get(item)?.values.has(field);
         const locked = saving && field === "clientName";
         const label = `${columns.find(([key]) => key === field)?.[1] || field}: ${item.clientName || "New case"}`;
+        if (!editing) {
+          if (field === "clientName" && !item.id.startsWith("case-")) return `<span class="case-inline-readonly case-client-field">${escapeHtml(item.clientName)}</span>`;
+          return idleCell(item, field, caseSheetDisplayValue(item, field), label, type);
+        }
         const input = `<input class="case-inline-field ${field === "clientName" ? "case-client-field" : ""}" data-case-sheet-id="${item.id}" data-case-sheet-field="${field}" aria-label="${escapeAttr(label)}" type="text" value="${escapeAttr(caseSheetDisplayValue(item, field))}" ${date ? 'data-case-sheet-date placeholder="dd/mm/yyyy" title="DD/MM/YYYY"' : ""} ${field === "clientName" ? (item.id.startsWith("case-") ? 'list="case-client-options" placeholder="Choose a client to save"' : 'readonly title="Client linkage is retained for case history"') : ""} ${saving ? 'data-saving="true" aria-busy="true"' : ""} ${locked ? 'disabled' : ""} />`;
         return date ? `<div class="case-sheet-date">${input}<button type="button" data-case-open-date aria-label="Choose date for ${escapeAttr(label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 11h16"/></svg></button><input type="date" class="case-sheet-date-picker" data-case-date-picker tabindex="-1" aria-label="Calendar: ${escapeAttr(label)}" value="${escapeAttr(caseSheetValue(item, field))}" /></div>` : input;
       };
       const deleteCaseButton = (item) => `<button class="danger-icon-btn" data-delete-case="${item.id}" ${caseSheetPending.get(item)?.count ? "disabled" : ""} aria-label="Archive case ${escapeAttr(item.clientName)}" title="Archive case">${deleteIcon()}</button>`;
       const progressRow = (item) => item.id === state.expandedHimbauanId ? `<tr class="case-progress-inline" data-case-progress-id="${escapeAttr(item.id)}"><td colspan="13">${renderCaseProgressPanel(item, expandedProgress)}</td></tr>` : "";
       const caseActionButtons = (item) => canEditCaseRecord(item) ? `<div class="inline-controls">${deleteCaseButton(item)}</div>` : "";
-      const casePicCell = (item, type) => {
+      const casePicCell = (item, type, editing = phone) => {
         const isTax = type === "tax";
         const currentName = isTax ? item.taxPic : item.accountingPic;
         const currentId = isTax ? item.taxPicProfileId : item.accountingPicProfileId;
         if (!canReassignCasePic() || item.id.startsWith("case-")) return `<span class="case-inline-readonly">${escapeHtml(currentName || "-")}</span>`;
         const division = isTax ? "Tax Team" : "Accounting Team";
-        const people = staffDirectory.filter((person) => person.directory_active !== false && person.team_division === division);
         const field = isTax ? "taxPicProfileId" : "accountingPicProfileId";
+        if (!editing) return idleCell(item, field, casePicDisplay(item, field), division + " case PIC", "pic");
+        const people = staffDirectory.filter((person) => person.directory_active !== false && person.team_division === division);
         return `<select class="inline-select" data-case-sheet-id="${escapeAttr(item.id)}" data-case-sheet-field="${field}" aria-label="${division} case PIC" ${caseSheetPending.get(item)?.values.has(field) ? 'disabled data-saving="true"' : ""}><option value="">Unassigned</option>${currentId && !people.some(person => person.id === currentId) ? `<option value="${escapeAttr(currentId)}" selected>${escapeHtml(currentName || "Historical PIC")}</option>` : ""}${!currentId && currentName ? `<option value="legacy" selected disabled>${escapeHtml(currentName)}</option>` : ""}${people.map((person) => `<option value="${escapeAttr(person.id)}" ${person.id === caseSheetValue(item, field) ? "selected" : ""}>${escapeHtml(person.display_name || person.full_name)}</option>`).join("")}</select>`;
       };
       const sheetRows = assessmentTab ? "" : caseWindow.rows.map((item) => `<tr class="case-main-row" data-case-sheet-row="${item.id}" data-case-draft="${item.id.startsWith("case-") && (!IS_OFFLINE_DEMO || !item.clientName)}"><td><button class="case-sheet-row-toggle" data-toggle-himbauan-progress="${item.id}" aria-expanded="${item.id === state.expandedHimbauanId}" aria-label="Show progress for ${escapeAttr(item.clientName || "new case")}"><span>${caseNumbers.get(item.id)}</span><span aria-hidden="true">${item.id === state.expandedHimbauanId ? "&#9662;" : "&#9656;"}</span></button></td>${columns.map(([field, , type], colIndex) => `<td data-case-grid-field="${type === "pic" ? `${field}ProfileId` : field}" role="gridcell" tabindex="-1" ${groupStart(colIndex) ? 'data-case-group-start="true"' : ""}>${type === "pic" ? casePicCell(item, field === "taxPic" ? "tax" : "accounting") : type === "derived" ? `<span class="case-inline-readonly" data-case-derived="${field}">${field === "dueDate" ? escapeHtml(formatIsoToDisplayDate(item.dueDate) || "-") : item.dueDate ? `${Math.ceil((new Date(`${item.dueDate}T00:00:00`).getTime() - Date.now()) / 86400000)} days` : "-"}</span>` : inlineCaseInput(item, field, type || "text")}</td>`).join("")}<td>${caseActionButtons(item)}</td></tr>${progressRow(item)}`).join("") || `<tr><td colspan="13"><div class="empty-state">No ${category} records match your filters.</div></td></tr>`;
@@ -9588,7 +9610,16 @@
         picker.add(new Option(`${label} (${tab.querySelector(".case-tab-count").textContent})`,tab.dataset.casesTab));
       }
       picker.value = state.casesTab;
-      decorateCaseMobileCards(root);
+      if (phone) decorateCaseMobileCards(root);
+      const sheet = root.querySelector("table.case-sheet");
+      if (sheet && !assessmentTab) {
+        sheet.caseCellMarkup = (record, field, editing = phone) => {
+          if (field.endsWith("PicProfileId")) return casePicCell(record, field === "taxPicProfileId" ? "tax" : "accounting", editing);
+          return inlineCaseInput(record, field, columns.find(([key]) => key === field)?.[2], editing);
+        };
+        sheet.caseActions = caseActionButtons;
+        sheet.caseNumbers = caseNumbers;
+      }
       applyCaseColumnWidths(root);
       refreshCaseActivityAppearance();
       clearCaseSheetRange();
@@ -9598,7 +9629,7 @@
       // Restore after column widths are applied; native scrolling clamps narrower layouts.
       const viewport = root.querySelector('[data-virtual-table="cases"],[data-case-assessment-viewport]');
       if (viewport && previousViewport) viewport.scrollLeft = previousScrollLeft;
-      if(viewport?.hasAttribute('data-case-assessment-viewport'))viewport.scrollTop=previousAssessmentTop;
+      if (viewport && previousViewport) viewport.scrollTop = previousTop;
       if (caseEditor?.assessment || caseEditor?.sheet) restoreActiveEditor(caseEditor);
       if (!assessmentTab && expandedHimbauan && !expandedProgress && !expandedHimbauan.id.startsWith("case-")) loadCaseProgress(expandedHimbauan.id);
     }
@@ -10569,7 +10600,19 @@
           return previous && JSON.stringify(previous) === JSON.stringify(incoming) ? previous : incoming;
         })];
         const changed = nextRows.length !== taxCases.length || nextRows.some((row,index) => row !== taxCases[index]);
-        taxCases = nextRows;
+        // Keep the references used by the report and the live grid for non-structural edits.
+        const updates = changed && !caseListViewDirty && !startupPending && !editor
+          && state.currentView === "cases-view" && ["himbauan", "pemeriksaan"].includes(state.casesTab)
+          && !state.caseSearch && state.caseWorkflowFilter === "all" && state.caseSheetSort.key === "createdAt"
+          && nextRows.length === taxCases.length && nextRows.every((item, i) => item.id === taxCases[i].id)
+          ? nextRows.filter(item => item !== previousRows.get(item.id)) : [];
+        const patchFields = new Set(["letterNumber","letterDate","receivedDate","subject","taxYear","inspectorPic","sphpDate","completionDate","completionNotes","dueDate","notes","version","lastActivityAt","myLastActivityAt","activityAvailable"]);
+        const patchOnly = updates.length > 0 && updates.every(item => item.id !== state.expandedHimbauanId &&
+          Object.keys(item).every(key => patchFields.has(key) || JSON.stringify(item[key]) === JSON.stringify(previousRows.get(item.id)[key])));
+        if (patchOnly) {
+          for (const item of updates) refreshCaseSheetRecord(Object.assign(previousRows.get(item.id), item), item.id, false, true);
+          refreshCaseReportSummary();
+        } else taxCases = nextRows;
         for (const id of Object.keys(state.caseProgressById)) {
           const current = taxCases.find(item => item.id === id);
           if (!current) {
@@ -10579,7 +10622,7 @@
         }
         casesLoadedFromDatabase = true;
         if (!taxCases.some((item) => item.id === state.selectedCaseId)) state.selectedCaseId = taxCases[0]?.id || "";
-        caseListViewDirty ||= changed;
+        caseListViewDirty ||= changed && !patchOnly;
         if (caseListViewDirty && !startupPending && ["cases-view", "client-view"].includes(state.currentView) && !activeEditorSnapshot()) {
           renderAfterSharedDataUpdate(["cases-view", "client-view"]);
           caseListViewDirty = false;
@@ -10672,9 +10715,10 @@
       const at = caseActivityTime(item);
       return at ? Math.max(0,Math.floor((now+28800000)/86400000)-Math.floor((at+28800000)/86400000)) : null;
     }
-    function refreshCaseActivityAppearance() {
-      document.querySelectorAll("#cases-view [data-case-sheet-row]").forEach(row => {
-        const item = taxCases.find(item => item.id === row.dataset.caseSheetRow), days = item ? caseInactivity(item) : null;
+    function refreshCaseActivityAppearance(singleRow, record) {
+      const records = singleRow ? null : new Map(taxCases.map(item => [item.id, item]));
+      (singleRow ? [singleRow] : document.querySelectorAll("#cases-view [data-case-sheet-row]")).forEach(row => {
+        const item = record || records.get(row.dataset.caseSheetRow), days = item ? caseInactivity(item) : null;
         row.dataset.caseInactivity = days === null ? "unknown" : days >= 60 ? "60" : days >= 30 ? "30" : "recent";
         const toggle = row.querySelector(".case-sheet-row-toggle");
         if (toggle) toggle.title = days === null ? "Activity age unavailable or case complete" : `${days} day(s) since last recorded activity`;
@@ -11164,12 +11208,48 @@
         && !cell.readOnly && !cell.disabled && cell.value !== cell.defaultValue ? cell.value : undefined;
     }
 
-    function refreshCaseSheetRecord(record, previousId = record.id) {
-      refreshCaseActivityAppearance();
+    function casePicDisplay(record, field) {
+      const id = caseSheetValue(record, field);
+      if (!id) return "Unassigned";
+      const person = staffDirectory.find(person => person.id === id);
+      return person?.display_name || person?.full_name || record[field.replace("ProfileId", "")] || "Historical PIC";
+    }
+
+    function activateCaseCell(preview) {
+      if (!preview?.classList.contains("case-idle")) return preview;
+      const td = preview.closest("td"), sheet = td.closest("table");
+      const record = taxCases.find(row => row.id === preview.dataset.caseSheetId);
+      if (!record || !sheet.caseCellMarkup) return null;
+      td.innerHTML = safeHtml(sheet.caseCellMarkup(record, td.dataset.caseGridField, true));
+      return td.querySelector("[data-case-sheet-field]");
+    }
+
+    function releaseCaseCell(td) {
+      if (!td.isConnected || td.contains(document.activeElement) || !td.querySelector("input[data-case-sheet-field],select[data-case-sheet-field]") || window.matchMedia(casePhoneQuery).matches) return;
+      const sheet = td.closest("table"), record = taxCases.find(row => row.id === td.closest("tr").dataset.caseSheetRow);
+      if (record && sheet.caseCellMarkup) td.innerHTML = safeHtml(sheet.caseCellMarkup(record, td.dataset.caseGridField));
+    }
+
+    function refreshCaseSheetRecord(record, previousId = record.id, permissionsChanged = false, deferReport = false) {
       scheduleAssignedCasePreload();
-      document.querySelectorAll("[data-case-sheet-row]").forEach(row => {
-        if (row.dataset.caseSheetRow !== previousId) return;
+      const row = document.querySelector(`#cases-view [data-case-sheet-row="${escapeAttr(previousId)}"]`);
+      if (row) {
+        refreshCaseActivityAppearance(row, record);
+        const sheet = row.closest("table");
         row.dataset.caseSheetRow = record.id;
+        if ((previousId !== record.id || permissionsChanged) && sheet.caseCellMarkup) {
+          if (previousId !== record.id) {
+            sheet.caseNumbers.set(record.id, sheet.caseNumbers.get(previousId));
+            row.dataset.caseDraft = "false";
+            if (row.nextElementSibling?.dataset.caseProgressId === previousId) row.nextElementSibling.dataset.caseProgressId = record.id;
+          }
+          for (const td of row.querySelectorAll("[data-case-grid-field]")) {
+            if (td.querySelector("[data-case-derived]") || (td.contains(document.activeElement) && canEditCaseRecord(record))) continue;
+            td.innerHTML = safeHtml(sheet.caseCellMarkup(record, td.dataset.caseGridField));
+          }
+          row.lastElementChild.innerHTML = safeHtml(sheet.caseActions(record));
+          if (window.matchMedia(casePhoneQuery).matches) decorateCaseMobileCards(document.getElementById("cases-view"), row);
+        }
         row.querySelectorAll("[data-case-sheet-id]").forEach(cell => {
           cell.dataset.caseSheetId = record.id;
           const field = cell.dataset.caseSheetField;
@@ -11179,6 +11259,13 @@
           cell.disabled = Boolean(pending && (cell.tagName === "SELECT" || field === "clientName"));
           cell.toggleAttribute("data-saving", Boolean(pending));
           if (pending) cell.setAttribute("aria-busy", "true"); else cell.removeAttribute("aria-busy");
+          const text = field.endsWith("PicProfileId") ? casePicDisplay(record, field) : display;
+          const preview = cell.closest("td").querySelector(".case-card-value");
+          if (preview) preview.textContent = text || "-";
+          if (cell.classList.contains("case-idle")) {
+            if (cell.textContent !== String(text)) cell.textContent = text;
+            return;
+          }
           if (cell instanceof HTMLInputElement) cell.defaultValue = display;
           if (draft === undefined) cell.value = display;
           if (cell.hasAttribute("data-case-sheet-date")) {
@@ -11194,8 +11281,8 @@
         const deadline = row.querySelector('[data-case-derived="deadline"]');
         if (due) due.textContent = formatIsoToDisplayDate(record.dueDate) || "-";
         if (deadline) deadline.textContent = record.dueDate ? `${Math.ceil((new Date(`${record.dueDate}T00:00:00`).getTime() - Date.now()) / 86400000)} days` : "-";
-      });
-      refreshCaseReportSummary();
+      }
+      if (!deferReport) refreshCaseReportSummary();
     }
 
     function saveCaseSheetCell(cell) {
@@ -11274,10 +11361,8 @@
           // An older acknowledgement must not clear a later edit's value or save marker.
           fields.forEach(key => { if (tickets.get(key) === ticket) { tickets.delete(key); pending.values.delete(key); } });
           pending.count--;
-          refreshCaseSheetRecord(record, previousId);
-          if (!previousId.startsWith("case-") && couldEdit !== canEditCaseRecord(record) && !caseSheetBulkSaving) renderCases();
+          refreshCaseSheetRecord(record, previousId, couldEdit !== canEditCaseRecord(record));
           if (previousId.startsWith("case-") && !record.id.startsWith("case-")) {
-            renderCases();
             if (state.expandedHimbauanId === record.id) loadCaseProgress(record.id);
           }
         }
@@ -11287,6 +11372,8 @@
 
     document.addEventListener("focusout", event => {
       if (!caseSheetRendering && event.target.matches?.("input[data-case-sheet-field]")) saveCaseSheetCell(event.target);
+      const td = event.target.closest?.("[data-case-grid-field]");
+      if (td && !caseSheetRendering && !td.contains(event.relatedTarget)) setTimeout(() => releaseCaseCell(td), 0);
     });
     document.addEventListener("change", event => {
       const target = event.target;
@@ -11337,8 +11424,13 @@
     function selectCaseSheetRange(cell, extend = false) {
       if (!extend || !caseSheetRange?.anchor.isConnected || caseSheetRange.anchor.closest("table") !== cell.closest("table")) clearCaseSheetRange();
       caseSheetRange = { anchor:caseSheetRange?.anchor || cell, focus:cell };
+      if (!extend) {
+        cell.classList.add("case-range-selected", "case-range-anchor");
+        cell.setAttribute("aria-selected", "true");
+        return;
+      }
       const bounds = caseRangeBounds(cell);
-      bounds.table.querySelectorAll("[data-case-grid-field]").forEach(td => {
+      bounds.table.querySelectorAll(".case-range-selected").forEach(td => {
         td.classList.remove("case-range-selected", "case-range-anchor"); td.setAttribute("aria-selected", "false");
       });
       for (let r = bounds.r0; r <= bounds.r1; r++) for (let c = bounds.c0; c <= bounds.c1; c++) {
@@ -11349,6 +11441,7 @@
 
     function caseGridDisplay(td) {
       const input = td.querySelector("[data-case-sheet-field]");
+      if (input?.classList.contains("case-idle")) return input.textContent;
       if (input?.tagName === "SELECT") return input.selectedOptions[0]?.textContent || "";
       if (input === document.activeElement) return input.value;
       const record = taxCases.find(row => row.id === td.closest("[data-case-sheet-row]").dataset.caseSheetRow);
@@ -11378,6 +11471,7 @@
     document.addEventListener("pointercancel", () => { caseSheetRangeDrag = null; document.body.classList.remove("case-range-dragging"); });
     document.addEventListener("focusin", event => {
       const td = event.target.closest?.("[data-case-grid-field]");
+      if (event.target.matches?.(".case-idle")) activateCaseCell(event.target)?.focus({preventScroll:true});
       if (td && !caseSheetRangeDrag && (!caseSheetRange || !td.classList.contains("case-range-selected"))) selectCaseSheetRange(td);
     });
     document.addEventListener("keydown", event => {
@@ -11533,6 +11627,17 @@
       }
     });
     document.addEventListener("click", event => {
+      const idle = event.target.closest?.(".case-idle");
+      if (idle && !event.shiftKey && caseSheetRange?.anchor === caseSheetRange?.focus) {
+        const calendar = idle.hasAttribute("data-case-sheet-date") && event.clientX > idle.getBoundingClientRect().right - 24 && event.detail;
+        const editor = activateCaseCell(idle);
+        editor?.focus({preventScroll:true});
+        if (calendar) editor?.closest(".case-sheet-date")?.querySelector("button").click();
+        if (editor?.tagName === "SELECT" && !editor.disabled) {
+          try { editor.showPicker?.(); } catch { /* Keyboard selection remains available. */ }
+        }
+        return;
+      }
       const dateButton = event.target.closest?.("[data-case-open-date]");
       if (dateButton) {
         const wrap = dateButton.closest(".case-sheet-date"), cell = wrap.querySelector("[data-case-sheet-date]");
@@ -11560,7 +11665,8 @@
       const chooseClient = event.target.closest?.("[data-case-focus-client]");
       if (chooseClient) {
         const input = [...document.querySelectorAll('[data-case-sheet-field="clientName"]')].find(cell => cell.dataset.caseSheetId === chooseClient.dataset.caseFocusClient);
-        input?.focus(); input?.scrollIntoView({ block:"nearest", inline:"nearest" });
+        const clientEditor = activateCaseCell(input);
+        clientEditor?.focus(); clientEditor?.scrollIntoView({ block:"nearest", inline:"nearest" });
         return;
       }
       const retryProgress = event.target.closest?.("[data-case-reload-progress]");
@@ -11598,7 +11704,8 @@
       let r = rows.indexOf(row), c = cells.indexOf(cell);
       if (event.key === "Tab") { c += event.shiftKey ? -1 : 1; if (c < 0) { r--; c = cells.length - 1; } if (c >= cells.length) { r++; c = 0; } }
       else r += event.key === "ArrowUp" || (event.key === "Enter" && event.shiftKey) ? -1 : 1;
-      const next = rows[r]?.querySelectorAll("[data-case-sheet-field]")[c];
+      const next = event.key === "Tab" ? rows[r]?.querySelectorAll("[data-case-sheet-field]")[c]
+        : rows[r]?.cells[cell.closest("td").cellIndex]?.querySelector("[data-case-sheet-field]");
       if (!next || next.disabled) return;
       event.preventDefault(); next.focus();
     });
@@ -13342,7 +13449,7 @@
       const selector = snapshot.id
         ? `#${escapedId}`
         : snapshot.assessment ? `[data-ca-case="${escapeAttr(snapshot.inlineId)}"][data-ca-key="${escapeAttr(snapshot.productId)}"][${snapshot.draftAssessment?'data-ca-draft-field':'data-ca-edit'}="${escapeAttr(snapshot.field)}"]` : snapshot.sheet ? `[data-case-sheet-id="${escapeAttr(snapshot.inlineId)}"][data-case-sheet-field="${escapeAttr(snapshot.field)}"]` : `[data-case-inline="${escapeAttr(snapshot.inlineId)}"][data-case-field="${escapeAttr(snapshot.field)}"]`;
-      const field = document.querySelector(selector);
+      const field = activateCaseCell(document.querySelector(selector));
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
       if (snapshot.myWorkStepTaskId && field.dataset.myWorkStepTask !== snapshot.myWorkStepTaskId) return;
       if (snapshot.sheet && (field.disabled || field.readOnly)) return;
@@ -14143,8 +14250,9 @@
         state.selectedCaseId = record.id;
         commitUi("push");
         const clientCell = document.querySelector(`[data-case-sheet-id="${record.id}"][data-case-sheet-field="clientName"]`);
-        clientCell?.focus({ preventScroll: true });
-        clientCell?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const clientEditor = activateCaseCell(clientCell);
+        clientEditor?.focus({ preventScroll: true });
+        clientEditor?.scrollIntoView({ block: "nearest", inline: "nearest" });
         return;
       }
 

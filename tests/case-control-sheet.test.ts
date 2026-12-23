@@ -85,7 +85,12 @@ async function dashboard(role = "supervisor", savedUi = {}, offline = false, que
   return { dom, w, api, rows, writes, reads, warnings, announcements, announcementStatus:(value: string) => { announcementStatus = value; }, delay: () => { delay = true; }, fail: () => { fail = true; }, failCase: (id: string) => { failId = id; }, releaseOne: () => hold?.(null), release: () => { delay = false; hold?.(null); } };
 }
 
-const field = (d: any, id: string, name: string) => d.w.document.querySelector(`[data-case-sheet-id="${id}"][data-case-sheet-field="${name}"]`);
+const field = (d: any, id: string, name: string) => {
+  const selector = `[data-case-sheet-id="${id}"][data-case-sheet-field="${name}"]`;
+  const cell = d.w.document.querySelector(selector);
+  if (cell?.matches(".case-idle")) cell.focus();
+  return d.w.document.querySelector(selector);
+};
 const visible = (d: any) => [...d.w.document.querySelectorAll("[data-case-sheet-row]")].map((row: any) => row.dataset.caseSheetRow);
 const gridCell = (d: any, id: string, name: string) => d.w.document.querySelector(`[data-case-sheet-row="${id}"] [data-case-grid-field="${name}"]`);
 const caseViewport = (d: any) => d.w.document.querySelector('#cases-view [data-virtual-table="cases"]');
@@ -402,13 +407,29 @@ test("opening Cases details preserves the sheet and scroll, and recent reopens r
   }finally{d.dom.window.close();}
 });
 
+test("desktop Cases mount only the requested editor and release it on blur",async()=>{
+  const d=await dashboard();try{
+    const table=caseViewport(d).querySelector("table");
+    assert.equal(table.querySelector(".case-card-title,[data-case-card-label],input,select"),null);
+    const td=gridCell(d,"saved-a","letterDate");
+    td.querySelector(".case-idle").click();
+    const editor=td.querySelector("input[data-case-sheet-date]");
+    assert.equal(d.w.document.activeElement,editor);
+    assert.equal(table.querySelectorAll("input[data-case-sheet-field]").length,1);
+    d.w.setTimeout = (callback:()=>void) => setImmediate(callback);
+    editor.blur();await tick();
+    assert.ok(td.querySelector(".case-idle"));
+    assert.equal(d.writes.length,0);
+  }finally{d.dom.window.close();}
+});
+
 test("unchanged background refreshes keep Cases table nodes and row identities without skipping later changes",async()=>{
   const d=await dashboard();try{
-    const viewport=caseViewport(d),row=d.api.getRows()[0],cell=field(d,'saved-a','subject');viewport.scrollLeft=650;
+    const viewport=caseViewport(d),row=d.api.getRows()[0],cell=gridCell(d,'saved-a','subject');viewport.scrollLeft=650;
     await d.api.loadSharedCases(true);await d.api.loadSharedCases(true);
-    assert.equal(caseViewport(d),viewport);assert.equal(d.api.getRows()[0],row);assert.equal(field(d,'saved-a','subject'),cell);assert.equal(viewport.scrollLeft,650);
+    assert.equal(caseViewport(d),viewport);assert.equal(d.api.getRows()[0],row);assert.equal(gridCell(d,'saved-a','subject'),cell);assert.equal(viewport.scrollLeft,650);
     d.rows[0].subject='Changed on the server';await d.api.loadSharedCases(true);
-    assert.notEqual(caseViewport(d),viewport);assert.equal(field(d,'saved-a','subject').value,'Changed on the server');assert.equal(caseViewport(d).scrollLeft,650);
+    assert.equal(caseViewport(d),viewport);assert.equal(cell.textContent,'Changed on the server');assert.equal(caseViewport(d).scrollLeft,650);
     assert.deepEqual(d.writes,[]);assert.deepEqual(d.warnings,[]);
   }finally{d.dom.window.close();}
 });
@@ -442,7 +463,7 @@ test("a refresh deferred while typing is rendered after editing even if the next
   const d=await dashboard();try{
     const viewport=caseViewport(d),editor=field(d,'saved-a','subject');editor.focus();
     d.rows[1].subject='Another PIC updated this row';await d.api.loadSharedCases(true);
-    assert.equal(caseViewport(d),viewport);assert.equal(d.w.document.activeElement,editor);assert.equal(field(d,'saved-b','subject').value,'Original');
+    assert.equal(caseViewport(d),viewport);assert.equal(d.w.document.activeElement,editor);assert.equal(gridCell(d,'saved-b','subject').textContent,'Original');
     editor.blur();await tick();await d.api.loadSharedCases(true);
     assert.equal(field(d,'saved-b','subject').value,'Another PIC updated this row');assert.equal(d.writes.length,0);assert.deepEqual(d.warnings,[]);
   }finally{d.dom.window.close();}
@@ -658,7 +679,11 @@ test("Cases retain horizontal scroll on refreshes and direct renders without los
       const rowId = casesTab === "himbauan" ? "saved-a" : "saved-d";
       d.rows.find((row: any) => row.id === rowId)!.subject = "Confirmed background change";
       await d.api.loadSharedCases(true);
-      assert.notEqual(caseViewport(d), initial, "exercise actual table replacement, not a disabled refresh");
+      assert.equal(caseViewport(d), initial, "a subject change should only patch its row");
+      assert.equal(gridCell(d, rowId, "subject").textContent, "Confirmed background change");
+      d.rows.push(dbCase("saved-extra", "Extra", "tax-a", "acc-a", casesTab === "himbauan" ? "Himbauan" : "Pemeriksaan"));
+      await d.api.loadSharedCases(true);
+      assert.notEqual(caseViewport(d), initial, "a new record still triggers a structural refresh");
       assert.equal(caseViewport(d).scrollLeft, 720); assert.equal(caseViewport(d).scrollTop, 180);
       assert.equal(field(d, rowId, "subject").value, "Confirmed background change");
       await d.api.loadStaffDirectory(true);
@@ -1474,6 +1499,8 @@ test("the compact Cases toolbar switches sections and dismisses secondary action
 test("mobile Cases cards reuse the sheet fields and leave detailed fields behind the row toggle", async () => {
   const d = await dashboard();
   try {
+    d.w.matchMedia = (query:string) => ({ matches:query.includes("max-width: 600px"), addEventListener(){} });
+    d.api.renderCases();
     const row = d.w.document.querySelector('[data-case-sheet-row="saved-a"]');
     assert.equal(row.querySelector(".case-card-title").textContent, "Alpha");
     assert.equal(row.querySelector('[data-case-grid-field="taxPicProfileId"] .case-card-value').textContent, "tax-a");
@@ -1511,7 +1538,7 @@ test("a Senior Associate can reassign another PIC's case from the grid", async (
     const row = () => d.w.document.querySelector('[data-case-sheet-row="saved-b"]');
     assert.ok(row());
     assert.equal(row().querySelector('[data-case-sheet-field="subject"]'), null);
-    const select = row().querySelector('[data-case-sheet-field="taxPicProfileId"]');
+    const select = field(d, "saved-b", "taxPicProfileId");
     assert.ok(select);
     select.value = "tax-a";
     await d.api.saveCaseSheetCell(select);
@@ -1550,7 +1577,8 @@ test("new cases require a valid Client Master link, retain draft fields, and rec
     assert.equal(client.value, "");
     client.value = "Alpha"; await d.api.saveCaseSheetCell(client);
     assert.equal(draft.id, "saved-new"); assert.equal(d.writes[0].case.clientId, "master-1");
-    assert.equal(d.writes[0].case.subject, "Draft subject"); assert.equal(client.readOnly, true);
+    assert.equal(d.writes[0].case.subject, "Draft subject");
+    assert.ok(gridCell(d,"saved-new","clientName").querySelector(".case-inline-readonly"));
     assert.ok(field(d, "saved-new", "subject"));
   } finally { d.dom.window.close(); }
 });
@@ -1569,7 +1597,7 @@ test("edits made during new-case creation queue behind the POST without losing d
     assert.equal(d.writes[1].id, "saved-new"); assert.equal(d.writes[1].version, "v2");
     assert.equal(draft.subject, "Typed while creating");
     assert.equal(field(d, "saved-new", "subject").value, "Typed while creating");
-    assert.equal(d.w.document.querySelector('[data-case-sheet-row="saved-new"] select[aria-label="Tax Team case PIC"]') !== null, true);
+    assert.equal(field(d, "saved-new", "taxPicProfileId").tagName, "SELECT");
   } finally { d.dom.window.close(); }
 });
 

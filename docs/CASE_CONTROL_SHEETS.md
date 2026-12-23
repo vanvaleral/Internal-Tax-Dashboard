@@ -258,13 +258,19 @@ retain their object identities, and unchanged lists do not rebuild the sheet.
 Actual changes still refresh the view; if typing temporarily defers that refresh,
 it remains queued for a later read rather than being lost when data is unchanged.
 Malformed list responses retain the existing confirmed rows and can be retried.
-When the case table is rebuilt, its current horizontal scroll position is restored
+On desktop, Himbauan and Pemeriksaan use text previews until a click or keyboard
+focus mounts an editor. Leaving the cell restores the preview. Only phone layouts
+(600px or narrower) build card labels and summaries. Saving a case updates its
+row in place, including draft IDs and changes to editing permissions. Background
+field updates can also patch rows in the default order when membership is stable;
+structural changes, active searches and custom sorting use the full render path.
+When the case table is rebuilt, both scroll positions are restored
 after column widths are applied. This also covers directory refreshes and direct
 case renders after interactions, in both categories and Full Screen. A delayed
 read preserves where the user is when the response is applied, not where they
 were when the request began. Native browser clamping handles narrower layouts;
 there is no wheel interception, scrolling animation, timer correction loop or new
-persisted scroll preference. Existing vertical-scroll handling is unchanged.
+persisted scroll preference.
 Untouched blank rows do not create database records. Unsaved drafts are not a
 database backup and should be completed before leaving the page.
 
