@@ -17,10 +17,16 @@
   const initial=()=>({result:null,products:[],schedule:[],payments:[],events:[],final:null});
   const psaSuccess=psa=>['Disetujui','Disetujui sebagian'].includes(psa?.status);
   const psaOngoing=psa=>Boolean(psa)&&!['Disetujui','Disetujui sebagian','Ditolak'].includes(psa.status);
+  const dueAmount=row=>row.amount-(row.rounding||0);
+  const canRound=(w,row)=>w.result?.kind==="BA" && w.schedule.filter(s=>s.productId===row.productId).every(s=>{
+    const receipts=w.payments.filter(p=>p.scheduleId===s.id);
+    return !s.rounding && receipts.every(p=>p.verified) && (s===row || receipts.reduce((sum,p)=>sum+p.amount,0)===s.amount);
+  });
   const status=w=>{
     const total=w.products.reduce((s,p)=>s+p.amount,0),paid=w.payments.filter(p=>p.verified).reduce((s,p)=>s+p.amount,0);
-    const settled=Boolean(w.result)&&total===paid,executed=settled&&w.products.every(p=>!p.revise||p.filing);
-    return {total,paid,settled,executed,attention:settled&&!executed&&!w.final&&!w.examinationClosure};
+    const balance=total-paid-w.schedule.reduce((sum,row)=>sum+(row.rounding||0),0);
+    const settled=Boolean(w.result)&&balance===0,executed=settled&&w.products.every(p=>!p.revise||p.filing);
+    return {total,paid,balance,settled,executed,attention:settled&&!executed&&!w.final&&!w.examinationClosure};
   };
   const button=(item,action,label,disabled=false,key="")=>`<button type="button" class="tiny-btn" data-cwf-case="${esc(item.id)}" data-cwf-action="${action}" data-cwf-key="${esc(key)}" ${disabled?"disabled":""}>${esc(label)}</button>`;
   const block=(title,html)=>`<section class="case-workflow-block"><h4>${esc(title)}</h4>${html}</section>`;
@@ -58,13 +64,15 @@
         const receipts=w.payments.filter(p=>p.scheduleId===row.id);
         const pending=receipts.filter(p=>!p.verified);
         const paid=receipts.reduce((sum,p)=>sum+(p.verified?p.amount:0),0);
-        const remaining=row.amount-paid;
+        const remaining=dueAmount(row)-paid;
         const availableBalance=remaining-pending.reduce((sum,p)=>sum+p.amount,0);
         const actions=[];
-        if(!remaining)actions.push("Paid");
+        if(row.rounding)actions.push(`<span class="pill accent" data-payment-state>Paid (Adjusted)</span> ${row.rounding>0?"-":"+"}Rp1`);
+        else if(!remaining)actions.push("Paid");
         else if(!canPay)actions.push('<span data-payment-state>View only</span>');
         else {
           if(availableBalance>0)actions.push(button(item,"record-payment","Record payment",false,row.id));
+          if(remaining===1&&paid>0&&canRound(w,row))actions.push(button(item,"adjust-rounding","Adjust Rounding",false,row.id));
           if(pending.length===1)actions.push(button(item,"verify-payment","Add NTPN",false,pending[0].id));
           if(pending.length>1)actions.push(`<details><summary><span data-payment-state>Pending NTPN</span> (${pending.length})</summary>${pending.map(p=>`<div>${date(p.date)} / ${money(p.amount)} ${button(item,"verify-payment","Add NTPN",false,p.id)}</div>`).join("")}</details>`);
         }
@@ -73,7 +81,7 @@
       }).join("");
       body=block("Payments & Instalments",!w.result?'<p class="subline">Record BA / SKP in Progress first.</p>':`
         ${reason?`<p class="case-progress-notice">${esc(reason)}</p>`:""}
-        <div class="case-workflow-totals"><span>Payable <strong>${money(s.total)}</strong></span><span>Paid <strong>${money(s.paid)}</strong></span><span>Remaining <strong>${money(s.total-s.paid)}</strong></span>
+        <div class="case-workflow-totals"><span>Payable <strong>${money(s.total)}</strong></span><span>Paid <strong>${money(s.paid)}</strong></span><span>Remaining <strong>${money(s.balance)}</strong></span>
         ${available&&!closed&&s.total?button(item,"set-plan","Set instalments"):""}</div>
         <div class="case-workflow-scroll"><table><thead><tr><th>Tax byproduct</th><th>Period</th><th>Internal target</th><th>Scheduled</th><th>Paid</th><th>Remaining</th><th>Action</th></tr></thead>
         <tbody>${rows||'<tr><td colspan="7">No payment required.</td></tr>'}</tbody></table></div>
@@ -94,7 +102,7 @@
     const {item}=host,w=item.workflow||initial(),s=status(w),kind=item.caseCategory==="Pemeriksaan"?"SKP":"BA";
     let fields="",title="",submit="Save";
     const ntpnAttrs='maxlength="16" pattern="[A-Za-z0-9]{16}" autocomplete="off" autocapitalize="characters"';
-    let unrecorded=0,outstanding=0,earliest="";
+    let unrecorded=0,outstanding=0,earliest="",roundable=false;
     const paymentRow=()=>`<tr data-cwf-payment-row>
       <th scope="row" data-cwf-payment-number></th>
       <td><input class="field" data-receipt-column="0" placeholder="16 characters" autocomplete="off" autocapitalize="characters"></td>
@@ -132,12 +140,22 @@
     }else if(action==="set-plan"){
       title="Set monthly instalments";
       fields=`<label>Tax byproduct<select class="field" name="productId">${w.products.filter(p=>p.amount>0).map(p=>`<option value="${esc(p.id)}">${esc(p.tax)} / ${esc(p.period)} / ${money(p.amount)}</option>`).join("")}</select></label>`+field("count","Number of instalments",3,'type="number" min="1" max="12" required')+dateField("date","First internal target")+'<p class="subline">Schedules with receipts cannot be replaced.</p>';
+    }else if(action==="adjust-rounding"){
+      const row=w.schedule.find(s=>s.id===key);
+      if(!row||!canRound(w,row))return;
+      const product=w.products.find(p=>p.id===row.productId);
+      title="Adjust Rounding";
+      submit="Confirm adjustment";
+      fields=`<p>${esc(product.tax)} / ${esc(product.period)}</p>
+        <p>BA: ${money(product.amount)} &nbsp; <span data-payment-state>Paid</span>: ${money(product.amount-1)}</p>
+        <p data-payment-state>Clear the Rp1 shortfall for this workflow only? The BA and receipt amounts will not change.</p>`;
     }else if(action==="record-payment"||action==="verify-payment"){
       title=action==="verify-payment"?"Add NTPN to pending payment":"Record instalment receipts";
       const receipt=w.payments.find(p=>p.id===key),row=w.schedule.find(s=>s.id===(receipt?.scheduleId||key));
       if(!row)return;
       const reserved=w.payments.filter(p=>p.scheduleId===row.id).reduce((sum,p)=>sum+p.amount,0);
       unrecorded=row.amount-reserved;
+      roundable=unrecorded>0&&canRound(w,row);
       outstanding=row.amount-w.payments.filter(p=>p.scheduleId===row.id&&p.verified).reduce((sum,p)=>sum+p.amount,0);
       earliest=w.products.find(p=>p.id===row.productId)?.assessment?.date||w.result?.date||"";
       if(action==="record-payment")submit="Save all";
@@ -153,6 +171,7 @@
             <span>Entered <output data-cwf-payment-entered>Rp0</output></span>
             <span>Remaining after NTPN <output data-cwf-payment-remaining>${money(outstanding)}</output></span>
           </div>
+          <div data-rounding-prompt hidden><label><input type="checkbox" data-confirm-excess> <span data-payment-state>Confirm Rp1 excess as rounding. Keep the original BA and receipt amounts.</span></label></div>
           <button type="button" class="ghost-btn" data-cwf-add-payment>+ Add row</button>
         </section>`;
     }else{
@@ -209,12 +228,17 @@
         status.textContent=errors.join(" ");
       });
       dialog.querySelector("[data-cwf-add-payment]").disabled=rows.length>=maxReceiptRows;
-      const fits=Number.isSafeInteger(entered)&&entered<=unrecorded;
+      const excess=roundable&&!invalid&&entered===unrecorded+1&&entered===credited;
+      const confirm=dialog.querySelector("[data-confirm-excess]");
+      dialog.querySelector("[data-rounding-prompt]").hidden=!excess;
+      if(!excess)confirm.checked=false;
+      const fits=Number.isSafeInteger(entered)&&(entered<=unrecorded||excess);
       dialog.querySelector("[data-cwf-payment-entered]").textContent=Number.isSafeInteger(entered)?money(entered):"Check amounts";
       dialog.querySelector("[data-cwf-payment-remaining]").textContent=!invalid&&fits?money(outstanding-credited):"—";
       if(showErrors){
         if(invalid){dialog.querySelector('[aria-invalid="true"]')?.focus();throw Error("Correct the highlighted receipt cells.");}
         if(!fits)throw Error("The total exceeds the amount available for new receipts.");
+        if(excess&&!confirm.checked)throw Error("Confirm the Rp1 rounding adjustment before saving.");
         if(!receipts.length)throw Error("Enter at least one receipt.");
       }
       return receipts;
@@ -327,8 +351,10 @@
         if(action==="record-result")command.products=[...dialog.querySelectorAll("[data-cwf-product]")].map(row=>{const i=row.dataset.cwfProduct,tax=form.get(`tax-${i}`);return {tax,...(tax===taxCatalog.otherValue?{customTax:form.get(`customTax-${i}`)}:{}),period:form.get(`period-${i}`),amount:rupiahAmount(form.get(`amount-${i}`)),revise:form.has(`revise-${i}`)};});
         if(action==="record-payment"){
           command.receipts=syncPayments(true);
+          if(dialog.querySelector("[data-confirm-excess]").checked)command.confirmExcess=true;
           command.scheduleId=key;
         }
+        if(action==="adjust-rounding")command.scheduleId=key;
         if(action==="verify-payment")command.paymentId=key;
         if(action==="record-filing")command.productId=key;
         setSaving(true);
@@ -346,7 +372,7 @@
     if(target.hasAttribute('data-cwf-penalty')){host.onPenalty?.();return;}
     if(target.dataset.cwfTab){tabs.set(host.item.id,target.dataset.cwfTab);host.onRefresh();return;}
     if(target.disabled||!host.item.workflowAvailable||host.offline)return;
-    if(["record-payment","verify-payment"].includes(target.dataset.cwfAction)&&!host.canManage)return;
+    if(["record-payment","verify-payment","adjust-rounding"].includes(target.dataset.cwfAction)&&!host.canManage)return;
     const taxAction=["record-filing","record-final"].includes(target.dataset.cwfAction);
     if(taxAction&&!host.canTax||host.item.stage==="Closed"&&!host.item.workflow?.examinationClosure||host.item.workflow?.final)return;
     open(host,target.dataset.cwfAction,target.dataset.cwfKey);
@@ -358,7 +384,7 @@
     const s=status(w);
     if(filter==="supervisor")return s.attention;
     if(filter==="closure")return s.executed && item.caseCategory!=="Pemeriksaan";
-    return filter==="overdue" && w.schedule.some(row=>row.due<today() && row.amount>w.payments.filter(p=>p.verified&&p.scheduleId===row.id).reduce((sum,p)=>sum+p.amount,0));
+    return filter==="overdue" && w.schedule.some(row=>row.due<today() && dueAmount(row)>w.payments.filter(p=>p.verified&&p.scheduleId===row.id).reduce((sum,p)=>sum+p.amount,0));
   }
   function bucket(item){
     const w=item.workflow;

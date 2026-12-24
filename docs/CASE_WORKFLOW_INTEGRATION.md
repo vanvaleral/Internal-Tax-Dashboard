@@ -34,7 +34,13 @@ workflow object or bypass closure on a case with a registered BA / SKP.
   whole-rupiah totals and month ends. A schedule with any receipt is protected
   from replacement. Unverified receipts reserve recorded amounts but do not count
   as paid; verification updates the original receipt, not a duplicate.
-- All payable items must be verified paid before recording required revised-SPT
+- For BA only, assigned PICs or leadership may confirm a Rp1 difference on the
+  last outstanding instalment per tax product. Shortfalls use Adjust Rounding;
+  excess requires confirmation with the new receipt. Pending receipts block
+  adjustment. The optional schedule rounding value (scheduled minus actual)
+  is stored in the existing workflow JSON with an audited event. It changes
+  internal workflow balance only, never the original BA or receipt values.
+- All payable items must be cleared before recording required revised-SPT
   submissions. Paid-but-unsubmitted revisions are visible in the Supervisor
   attention filter and expanded row. Only the assigned Tax PIC or leadership may
   record submissions and finalize closure. Either assigned PIC or leadership

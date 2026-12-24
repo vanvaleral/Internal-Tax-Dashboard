@@ -83,9 +83,37 @@ function dialogFixture(receipts=false,final=false){
   const field=(name:string)=>dialog.querySelector(`[name="${name}"]`);
   const change=(name:string,value:string)=>{field(name).value=value;field(name).dispatchEvent(new w.Event("change",{bubbles:true}));};
   const submit=async()=>{dialog.querySelector("form").dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));await tick();};
-  return {dom,w,dialog,writes,field,change,submit,getWorkflow:()=>workflow,setFail:(value:boolean)=>fail=value,host,item,root};
+  const getWorkflow=()=>{assert.ok(workflow,"Expected a saved case workflow");return workflow;};
+  return {dom,w,dialog,writes,field,change,submit,getWorkflow,setFail:(value:boolean)=>fail=value,host,item,root};
 }
 
+test("BA payment UI requires confirmation for either sign of a Rp1 difference",async()=>{
+  for(const amount of [29999,30001]){
+    const d=dialogFixture(true);
+    try{
+      const {dialog,w,root,item,host}=d;
+      const cells=dialog.querySelectorAll("[data-receipt-column]");
+      cells[0].value="AA00000000000001";cells[1].value="03/11/2026";cells[2].value=String(amount);
+      cells[2].dispatchEvent(new w.Event("input",{bubbles:true}));
+      if(amount>30000){
+        assert.equal(dialog.querySelector("[data-rounding-prompt]").hidden,false);
+        await d.submit();assert.equal(d.writes.length,0);
+        dialog.querySelector("[data-confirm-excess]").checked=true;
+      }
+      await d.submit();
+      item.workflow=d.getWorkflow();host.onRefresh();
+      if(amount<30000){
+        root.querySelector('[data-cwf-action="adjust-rounding"]').click();
+        w.document.querySelector("#case-workflow-dialog form").dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));
+        await tick();item.workflow=d.getWorkflow();host.onRefresh();
+      }
+      assert.match(root.textContent,/Paid \(Adjusted\)/);
+      assert.equal(w.CaseWorkflowUI.status(item.workflow).balance,0);
+      assert.equal(w.CaseWorkflowUI.matches(item,"overdue"),false);
+      assert.equal(item.workflow.payments[0].amount,amount);
+    }finally{d.dom.window.close();}
+  }
+});
 test("payment rows distinguish pending receipts, available balance and read-only access",()=>{
   const d=dialogFixture(true);
   try {

@@ -35,6 +35,40 @@ test("result validation is atomic, duplicate products and unsafe amounts are rej
   ]) assert.throws(()=>run(null,{...ba(),...change}));
   assert.equal(run(null,{...ba(),outcome:"No additional tax",products:[]}).schedule.length,0);
 });
+test("BA rounding is explicit, audited and capped at Rp1 per product, not per instalment",()=>{
+  const w=run(null,ba()),scheduleId=w.schedule[0].id;
+  const receipt=(amount:number,extra={})=>command("record-payment",{scheduleId,amount,date:"2026-11-03",ntpn:"AA00000000000001",...extra});
+  const adjust=command("adjust-rounding",{scheduleId});
+  const short=run(w,receipt(999));
+  assert.equal(domain.caseWorkflowStatus(short).settled,false);
+  assert.throws(()=>run(short,adjust,{taxAllowed:false}),/assigned Tax PIC/);
+  const adjusted=run(short,adjust,{taxAllowed:false,assignedAccountingPic:true,actorId:"acc"});
+  assert.equal(adjusted.events.at(-1)?.actorId,"acc");
+  assert.match(adjusted.events.at(-1)!.text,/-Rp1/);
+  assert.equal(run(adjusted,adjust),adjusted);
+  assert.throws(()=>run(adjusted,command("adjust-rounding",{scheduleId})));
+  assert.throws(()=>run(adjusted,receipt(1)),/adjusted/);
+  assert.throws(()=>run(run(w,receipt(998)),adjust));
+  assert.throws(()=>run(run(w,receipt(999,{ntpn:""})),adjust));
+  assert.throws(()=>run(w,receipt(1001)),/exceeds/);
+  assert.throws(()=>run(w,receipt(1002,{confirmExcess:true})),/exceeds/);
+  assert.throws(()=>run(w,receipt(1001,{confirmExcess:true,ntpn:""})));
+  const over=run(w,receipt(1001,{confirmExcess:true}));
+  assert.match(over.events.at(-1)!.text,/\+Rp1/);
+  for(const saved of [over,adjusted]){
+    assert.equal(saved.products[0].amount,1000);
+    assert.equal(saved.schedule[0].amount,1000);
+    assert.equal(domain.caseWorkflowStatus(saved).paid,saved===over?1001:999);
+    assert.equal(domain.scheduledBalance(saved,saved.schedule[0]),0);
+    assert.equal(domain.caseWorkflowStatus(saved).settled,true);
+    assert.ok(run(saved,command("record-filing",{productId:saved.products[0].id,number:"NTTE",date:"2026-11-04"})).products[0].filing);
+  }
+  const plan=run(w,command("set-plan",{productId:w.products[0].id,count:2,date:"2026-11-05"}));
+  const first=run(plan,receipt(499,{scheduleId:plan.schedule[0].id}));
+  const both=run(first,receipt(499,{scheduleId:plan.schedule[1].id,ntpn:"AA00000000000002"}));
+  assert.throws(()=>run(both,command("adjust-rounding",{scheduleId:plan.schedule[0].id})));
+  assert.throws(()=>run(short,adjust,{category:"Pemeriksaan"}));
+});
 test("pending receipts reserve balance; verification is not another receipt; history cannot be replanned",()=>{
   const w=run(null,ba());
   const pending=run(w,command("record-payment",{scheduleId:w.schedule[0].id,amount:1000,date:"2026-11-03",verified:false}));

@@ -5,7 +5,7 @@ type Document = { number: string; date: string };
 export type CasePsa = { id:string; requested:number; application:string; date:string; status:"Draft"|"Diajukan"|"Dalam proses"|"Disetujui"|"Disetujui sebagian"|"Ditolak"; note:string; decision?:Document & {amount:number} };
 export type CaseAssessment = Document & { type:"SKP"|"STP"; principal:number; penalty:number; psa:CasePsa|null };
 type Product = { id: string; tax: string; period: string; amount: number; revise: boolean; filing: Document | null; assessment?:CaseAssessment };
-type Schedule = { id: string; productId: string; due: string; amount: number };
+type Schedule = { id: string; productId: string; due: string; amount: number; rounding?: number };
 type Payment = { id: string; scheduleId: string; amount: number; date: string; proof: string; verified: boolean };
 export type CaseWorkflow = {
   result: (Document & { kind: string; outcome: string; text: string }) | null;
@@ -42,12 +42,13 @@ function readNtpn(value: unknown) {
 export function caseWorkflowStatus(w: CaseWorkflow) {
   const payable = w.products.reduce((sum,p)=>sum+p.amount,0);
   const paid = w.payments.filter(p=>p.verified).reduce((sum,p)=>sum+p.amount,0);
-  const settled = Boolean(w.result) && payable === paid;
+  const balance = payable-paid-w.schedule.reduce((sum,row)=>sum+(row.rounding??0),0);
+  const settled = Boolean(w.result) && balance === 0;
   const executed = settled && w.products.every(p=>!p.revise || Boolean(p.filing));
-  return { payable, paid, balance:payable-paid, settled, executed, supervisorAttention:settled && !executed && !w.final && !w.examinationClosure };
+  return { payable, paid, balance, settled, executed, supervisorAttention:settled && !executed && !w.final && !w.examinationClosure };
 }
 export function scheduledBalance(w: CaseWorkflow, schedule: Schedule) {
-  return schedule.amount - w.payments.filter(p=>p.verified && p.scheduleId===schedule.id).reduce((sum,p)=>sum+p.amount,0);
+  return schedule.amount - (schedule.rounding??0) - w.payments.filter(p=>p.verified && p.scheduleId===schedule.id).reduce((sum,p)=>sum+p.amount,0);
 }
 export function canAccessCaseWorkflow(actor: { id: string; role: string }, row: any) {
   return ["leader","supervisor","partner","admin"].includes(actor.role) || [row.tax_pic_profile_id,row.accounting_pic_profile_id].includes(actor.id);
@@ -72,9 +73,23 @@ export function applyCaseWorkflowAction(previous: CaseWorkflow | null, input: an
   const actual = (value: unknown, label: string) => day(value,label,today,true);
   const document = (label: string) => ({number:text(input.number,label),date:actual(input.date,`${label} date`)});
   const status = caseWorkflowStatus(w);
-  if (["record-payment","verify-payment"].includes(action) && !options.taxAllowed && !options.assignedAccountingPic) throw new CaseWorkflowError("Only the assigned Tax PIC, Accounting PIC or leadership can record payments and add NTPNs.",403);
+  if (["record-payment","verify-payment","adjust-rounding"].includes(action) && !options.taxAllowed && !options.assignedAccountingPic) throw new CaseWorkflowError("Only the assigned Tax PIC, Accounting PIC or leadership can record payments and add NTPNs.",403);
   if (["record-filing","record-final","psa-route","psa-edit","psa-return","psa-decision"].includes(action) && !options.taxAllowed) throw new CaseWorkflowError("Only the assigned Tax PIC or leadership can record submissions, PSA or final closure.",403);
   let eventText = "";
+  function adjustRounding(row: Schedule, expected: number) {
+    const product = w.products.find(p=>p.id===row.productId);
+    const group = w.schedule.filter(s=>s.productId===row.productId);
+    const difference = scheduledBalance(w,row);
+    if (options.category!=="Himbauan" || w.result?.kind!=="BA" || !product ||
+        difference!==expected || row.amount-difference<=0 ||
+        group.some(s=>s.rounding || (s!==row && scheduledBalance(w,s)!==0)) ||
+        w.payments.some(p=>!p.verified && group.some(s=>s.id===p.scheduleId))) {
+      return fail("Rounding requires a verified Rp1 difference on the last outstanding BA instalment.");
+    }
+    // Positive rounding covers a shortfall; negative rounding offsets an excess.
+    row.rounding=difference;
+    return `Rounding confirmed: ${product.tax} / ${product.period}, BA Rp${product.amount.toLocaleString("id-ID")}, paid Rp${(product.amount-difference).toLocaleString("id-ID")} (${difference===1?"-":"+"}Rp1).`;
+  }
   if (noteAction) {
     const entry=options.progressEntry;
     if(!entry || entry.id!==input.entryId) return fail("Choose an existing manual follow-up from this case.");
@@ -188,12 +203,18 @@ export function applyCaseWorkflowAction(previous: CaseWorkflow | null, input: an
       w.schedule.push({id:`${requestId}-s${i}`,productId:p.id,due,amount:Math.floor(p.amount/count)+(i===count-1?p.amount%count:0)});
     }
     eventText = `${p.tax} payment plan: ${count} instalment(s), first internal target ${first}.`;
+  } else if (action === "adjust-rounding") {
+    const row=w.schedule.find(s=>s.id===input.scheduleId);
+    if (!row) return fail("Payment target not found.");
+    eventText=adjustRounding(row,1);
   } else if (action === "record-payment" || action === "verify-payment") {
     if (!w.result) return fail("Record BA / SKP first.");
     const existing = action === "verify-payment" ? w.payments.find(p=>p.id===input.paymentId) : null;
     if (action === "verify-payment" && (!existing || existing.verified)) return fail("Choose an unverified receipt.");
     const s = w.schedule.find(s=>s.id===(existing?.scheduleId || input.scheduleId));
     if (!s) return fail("Payment target not found.");
+    if (s.rounding) return fail("This payment has already been adjusted.");
+    const confirmExcess=action==="record-payment" && input.confirmExcess===true && s.amount>0;
     // Pending receipts reserve balance too, preventing duplicate receipt entry.
     const reserved = w.payments.filter(p=>p.scheduleId===s.id && p.id!==existing?.id).reduce((sum,p)=>sum+p.amount,0);
     const source=w.products.find(p=>p.id===s.productId);
@@ -207,7 +228,7 @@ export function applyCaseWorkflowAction(previous: CaseWorkflow | null, input: an
     for (const [index,row] of entries.entries()) {
       const value = existing?.amount ?? amount(row?.amount,true);
       total += value;
-      if (!Number.isSafeInteger(total) || total>s.amount-reserved) return fail("Payment exceeds the remaining unrecorded amount of this instalment.");
+      if (!Number.isSafeInteger(total) || reserved>=s.amount || total>s.amount-reserved+(confirmExcess?1:0)) return fail("Payment exceeds the remaining unrecorded amount of this instalment.");
       const paidDate = existing?.date || actual(row.date,"Payment date");
       if (paidDate<(source?.assessment?.date||w.result.date)) return fail("Payment date cannot precede BA / SKP.");
       const explicitNtpn = batch || row.ntpn !== undefined;
@@ -225,6 +246,7 @@ export function applyCaseWorkflowAction(previous: CaseWorkflow | null, input: an
     else w.payments.push(...payments);
     const recorded = payments.filter(p=>p.verified).reduce((sum,p)=>sum+p.amount,0);
     eventText = `Recorded ${payments.length} payment receipt(s), Rp${recorded.toLocaleString("id-ID")} counted against the balance.`;
+    if (confirmExcess) eventText += " " + adjustRounding(s,-1);
   } else if (action === "record-filing") {
     if (!status.settled) return fail("All payable tax must be verified paid before recording Tax execution.");
     const p = w.products.find(p=>p.id===input.productId && p.revise);

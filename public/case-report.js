@@ -15,9 +15,9 @@
       if(!item.id||seen.has(item.id)||item.deletedAt||(!options.offline&&item.id.startsWith("case-"))||!item.clientName)continue;
       seen.add(item.id);
       const bucket=window.CaseWorkflowUI.bucket(item),w=item.workflow,s=w?.result?window.CaseWorkflowUI.status(w):null;
-      const nextPayment=w?.schedule?.filter(row=>row.amount>w.payments.filter(p=>p.verified&&p.scheduleId===row.id).reduce((sum,p)=>sum+p.amount,0)).map(row=>row.due).sort()[0]||"";
+      const nextPayment=w?.schedule?.filter(row=>row.amount-(row.rounding||0)>w.payments.filter(p=>p.verified&&p.scheduleId===row.id).reduce((sum,p)=>sum+p.amount,0)).map(row=>row.due).sort()[0]||"";
       counts.handled++;counts[bucket]++;
-      rows.push({id:item.id,version:item.version||"",latestProgress:null,lastUpdate:null,number:options.numberFor?.(item.id)??rows.length+1,client:item.clientName,letter:item.letterNumber||"-",taxPic:item.taxPic||"Unassigned",accPic:item.accountingPic||"Unassigned",bucket,status:bucket==="done"?"Done":window.CaseWorkflowUI.summary(item),target:bucket==="done"?"":bucket==="payment"?nextPayment:bucket==="revision"?w.revisionTarget:item.dueDate||"",balance:s?s.total-s.paid:null});
+      rows.push({id:item.id,version:item.version||"",latestProgress:null,lastUpdate:null,number:options.numberFor?.(item.id)??rows.length+1,client:item.clientName,letter:item.letterNumber||"-",taxPic:item.taxPic||"Unassigned",accPic:item.accountingPic||"Unassigned",bucket,status:bucket==="done"?"Done":window.CaseWorkflowUI.summary(item),target:bucket==="done"?"":bucket==="payment"?nextPayment:bucket==="revision"?w.revisionTarget:item.dueDate||"",balance:s?s.balance:null});
     }
     return {category:options.category||"Cases",filters:[...(options.filters||[])],offline:Boolean(options.offline),generatedAt:options.now||new Date().toISOString(),counts,rows};
   }
