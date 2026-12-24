@@ -59,7 +59,7 @@ export function caseWorkflowReplay(previous: CaseWorkflow | null, input: any) {
   if (event.fingerprint !== fingerprint(input)) throw new CaseWorkflowError("This request was already saved with different values. Close and refresh before entering a correction.",409);
   return true;
 }
-export function applyCaseWorkflowAction(previous: CaseWorkflow | null, input: any, options: { category: string; actorId: string; actorName: string; taxAllowed: boolean; now: string; closed: boolean; leadership?:boolean; progressEntry?:{id:string; entry:string; created_by_profile_id:string} }): CaseWorkflow {
+export function applyCaseWorkflowAction(previous: CaseWorkflow | null, input: any, options: { category: string; actorId: string; actorName: string; taxAllowed: boolean; assignedAccountingPic?:boolean; now: string; closed: boolean; leadership?:boolean; progressEntry?:{id:string; entry:string; created_by_profile_id:string} }): CaseWorkflow {
   const action = input?.type;
   const requestId = text(input?.requestId,"Request ID",80);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) return fail("A valid request ID is required.");
@@ -72,7 +72,8 @@ export function applyCaseWorkflowAction(previous: CaseWorkflow | null, input: an
   const actual = (value: unknown, label: string) => day(value,label,today,true);
   const document = (label: string) => ({number:text(input.number,label),date:actual(input.date,`${label} date`)});
   const status = caseWorkflowStatus(w);
-  if (["record-payment","verify-payment","record-filing","record-final","psa-route","psa-edit","psa-return","psa-decision"].includes(action) && !options.taxAllowed) throw new CaseWorkflowError("Only the assigned Tax PIC or leadership can record payments, submissions, PSA or final closure.",403);
+  if (["record-payment","verify-payment"].includes(action) && !options.taxAllowed && !options.assignedAccountingPic) throw new CaseWorkflowError("Only the assigned Tax PIC, Accounting PIC or leadership can record payments and add NTPNs.",403);
+  if (["record-filing","record-final","psa-route","psa-edit","psa-return","psa-decision"].includes(action) && !options.taxAllowed) throw new CaseWorkflowError("Only the assigned Tax PIC or leadership can record submissions, PSA or final closure.",403);
   let eventText = "";
   if (noteAction) {
     const entry=options.progressEntry;

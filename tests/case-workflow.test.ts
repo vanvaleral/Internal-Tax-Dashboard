@@ -95,8 +95,19 @@ test("workflow route denies another PIC, archived cases and pre-migration writes
   const outsider=fixture("other");assert.equal((await outsider.save(ba())).status,403);assert.equal(outsider.row.case_workflow,null);
   const archived=fixture();archived.row.deleted_at="2026-11-04";assert.equal((await archived.save(ba())).status,403);
   assert.equal((await fixture("tax","staff",false).save(ba())).status,503);
-  const acc=fixture("acc");assert.equal((await acc.save(ba())).status,200);
-  const rejected=await acc.save(command("record-payment"));assert.equal(rejected.status,403);
+  assert.equal((await outsider.save(command("record-payment",{assignedAccountingPic:true}))).status,403);
+});
+test("assigned Accounting PIC can record receipts and add NTPNs but not file, route PSA or finalize",async()=>{
+  const acc=fixture("acc");
+  acc.row.case_workflow=run(null,ba());
+  const scheduleId=acc.row.case_workflow.schedule[0].id;
+  const receipt=command("record-payment",{scheduleId,receipts:[{date:"2026-11-03",amount:1000,ntpn:""}]});
+  assert.equal((await acc.save(receipt)).status,200);
+  const paymentId=acc.row.case_workflow.payments[0].id;
+  assert.equal((await acc.save(command("verify-payment",{paymentId,ntpn:"AA00000000000003"}),acc.row.updated_at)).status,200);
+  assert.equal(acc.row.case_workflow.payments.length,1);
+  assert.equal(acc.row.case_workflow.payments[0].verified,true);
+  for(const type of ["record-filing","psa-route","record-final"])assert.equal((await acc.save(command(type),acc.row.updated_at)).status,403);
 });
 test("workflow route uses compare-and-swap; concurrent changes are not overwritten",async()=>{
   const d=fixture();assert.equal((await d.save(ba(),"stale")).status,409);

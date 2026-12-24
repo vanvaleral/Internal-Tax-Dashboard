@@ -229,7 +229,7 @@
     "This case is closed.": "Kasus ini sudah ditutup.",
     "Payments are unavailable in offline preview.": "Pembayaran tidak dapat dicatat dalam pratinjau offline.",
     "Payment workflow unavailable. Contact your supervisor.": "Fitur pembayaran belum tersedia. Hubungi supervisor Anda.",
-    "Only the assigned Tax PIC or leadership can record payments and add NTPNs.": "Hanya PIC Pajak kasus ini, leader, supervisor, atau partner yang dapat mencatat pembayaran dan mengisi NTPN.",
+    "Only the assigned Tax PIC, Accounting PIC or leadership can record payments and add NTPNs.": "Hanya PIC Pajak dan PIC Akuntansi yang menangani kasus ini, serta leader, supervisor, atau partner yang dapat mencatat pembayaran dan mengisi NTPN.",
     "Record revised SPT": "Catat Pembetulan SPT", "Record SP3P2DK & close case": "Catat SP3P2DK & Tutup Kasus",
     "Discard unsaved changes? Your entries will be lost.": "Buang perubahan yang belum disimpan? Isian Anda akan hilang.",
     "Record SPHP & close examination": "Catat SPHP & Tutup Pemeriksaan",

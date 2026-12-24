@@ -49,9 +49,10 @@
       const insertion=controls+block(examination?"Examination / SPHP":"Discussion result",note+result+response)+documents;
       body=progressHtml.replace('<div class="case-progress-viewport">','<div class="case-progress-viewport">'+insertion);
     }else if(tab==="payments"){
+      const canPay=available&&host.canManage&&!closed;
       const reason=closed?"This case is closed.":host.offline?"Payments are unavailable in offline preview.":
         !item.workflowAvailable?"Payment workflow unavailable. Contact your supervisor.":
-        !canTax?"Only the assigned Tax PIC or leadership can record payments and add NTPNs.":"";
+        !canPay?"Only the assigned Tax PIC, Accounting PIC or leadership can record payments and add NTPNs.":"";
       const rows=w.schedule.map(row=>{
         const product=w.products.find(p=>p.id===row.productId);
         const receipts=w.payments.filter(p=>p.scheduleId===row.id);
@@ -61,7 +62,7 @@
         const availableBalance=remaining-pending.reduce((sum,p)=>sum+p.amount,0);
         const actions=[];
         if(!remaining)actions.push("Paid");
-        else if(!canTax)actions.push('<span data-payment-state>View only</span>');
+        else if(!canPay)actions.push('<span data-payment-state>View only</span>');
         else {
           if(availableBalance>0)actions.push(button(item,"record-payment","Record payment",false,row.id));
           if(pending.length===1)actions.push(button(item,"verify-payment","Add NTPN",false,pending[0].id));
@@ -77,7 +78,7 @@
         <div class="case-workflow-scroll"><table><thead><tr><th>Tax byproduct</th><th>Period</th><th>Internal target</th><th>Scheduled</th><th>Paid</th><th>Remaining</th><th>Action</th></tr></thead>
         <tbody>${rows||'<tr><td colspan="7">No payment required.</td></tr>'}</tbody></table></div>
         <p class="subline">An entered NTPN counts toward the balance immediately. Receipts without NTPN are pending.</p>
-        <details><summary>Receipts (${w.payments.length})</summary><div class="case-workflow-receipts">${w.payments.map(p=>`<div>${money(p.amount)} / ${date(p.date)} / ${esc(p.proof||"Reference pending")} <span class="pill ${p.verified?"accent":"warning"}">${p.verified?"Counted":"Pending NTPN"}</span>${!p.verified&&canTax?button(item,"verify-payment","Add NTPN",false,p.id):""}</div>`).join("")}</div></details>`);
+        <details><summary>Receipts (${w.payments.length})</summary><div class="case-workflow-receipts">${w.payments.map(p=>`<div>${money(p.amount)} / ${date(p.date)} / ${esc(p.proof||"Reference pending")} <span class="pill ${p.verified?"accent":"warning"}">${p.verified?"Counted":"Pending NTPN"}</span>${!p.verified&&canPay?button(item,"verify-payment","Add NTPN",false,p.id):""}</div>`).join("")}</div></details>`);
     }else if(tab==='psa'&&examination){
       const counts=window.CaseAssessmentUI?.count([item]);
       body=`<div class="case-assessment-heading"><p class="subline">${counts?.ongoing||0} ongoing / ${counts?.successful||0} successful / ${counts?.rejected||0} rejected</p><button type="button" class="tiny-btn" data-cwf-case="${esc(item.id)}" data-cwf-penalty>Open in Penalty Removal</button></div>`+(window.CaseAssessmentUI?.documents(item,host,'psa')||'');
@@ -345,7 +346,8 @@
     if(target.hasAttribute('data-cwf-penalty')){host.onPenalty?.();return;}
     if(target.dataset.cwfTab){tabs.set(host.item.id,target.dataset.cwfTab);host.onRefresh();return;}
     if(target.disabled||!host.item.workflowAvailable||host.offline)return;
-    const taxAction=["record-payment","verify-payment","record-filing","record-final"].includes(target.dataset.cwfAction);
+    if(["record-payment","verify-payment"].includes(target.dataset.cwfAction)&&!host.canManage)return;
+    const taxAction=["record-filing","record-final"].includes(target.dataset.cwfAction);
     if(taxAction&&!host.canTax||host.item.stage==="Closed"&&!host.item.workflow?.examinationClosure||host.item.workflow?.final)return;
     open(host,target.dataset.cwfAction,target.dataset.cwfKey);
   });

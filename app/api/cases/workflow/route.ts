@@ -30,6 +30,7 @@ export async function PATCH(request: NextRequest) {
     const workflow = applyCaseWorkflowAction(row.case_workflow,body.command,{
       category:row.case_category,actorId:actor.profile.id,actorName:actor.profile.display_name || actor.profile.full_name,
       taxAllowed:isLeadership(actor.profile.role) || row.tax_pic_profile_id===actor.profile.id,
+      assignedAccountingPic:row.accounting_pic_profile_id===actor.profile.id,
       now:now.toISOString(),closed:row.stage==="Closed" || Boolean(row.closed_at),leadership:isLeadership(actor.profile.role),progressEntry
     });
     const {data,error:writeError} = await actor.admin.from("tax_cases").update({

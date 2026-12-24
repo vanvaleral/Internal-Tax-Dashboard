@@ -91,7 +91,13 @@ test("payment rows distinguish pending receipts, available balance and read-only
   try {
     const {host,item,root,w}=d;
     d.dialog.remove();
+    host.canTax=false;
+    host.onRefresh();
     const rowAction=(type:string)=>root.querySelector(`tbody [data-cwf-action="${type}"]`);
+    rowAction("record-payment").click();
+    const payment=w.document.querySelector("#case-workflow-dialog");
+    assert.ok(payment.querySelector('[data-receipt-column="0"]'));
+    payment.remove();
     const scheduleId=item.workflow.schedule[0].id;
     const receipt=(amount:number)=> {
       item.workflow=applyCaseWorkflowAction(item.workflow,{type:"record-payment",requestId:randomUUID(),scheduleId,date:"2026-11-03",amount,verified:false},options);
@@ -105,7 +111,7 @@ test("payment rows distinguish pending receipts, available balance and read-only
     assert.equal(root.querySelectorAll('tbody [data-cwf-action="verify-payment"]').length,2);
     rowAction("verify-payment").click();
     assert.ok(w.document.querySelector('#case-workflow-dialog [name="ntpn"]'));
-    host.canTax=false;
+    host.canManage=false;
     host.onRefresh();
     assert.equal(rowAction("verify-payment"),null);
     assert.match(root.textContent,/Only the assigned Tax PIC/);

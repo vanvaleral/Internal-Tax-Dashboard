@@ -37,7 +37,8 @@ workflow object or bypass closure on a case with a registered BA / SKP.
 - All payable items must be verified paid before recording required revised-SPT
   submissions. Paid-but-unsubmitted revisions are visible in the Supervisor
   attention filter and expanded row. Only the assigned Tax PIC or leadership may
-  record/verify payments, record submissions and finalize closure. Assigned ACC
+  record submissions and finalize closure. Either assigned PIC or leadership
+  may record payment receipts and add NTPNs. Assigned ACC
   PICs and leadership may register results, payment plans and SPHP responses.
 - Himbauan closes only after payment and required submissions plus an AR-issued
   SP3P2DK reference/date. Pemeriksaan keeps SPHP response and SKP separate and
@@ -276,8 +277,8 @@ For new Pemeriksaan, `close-examination` requires SPHP No.; the actual SPHP date
 is optional. It marks the examination stage Closed, preserving its reference in
 `examinationClosure`. Optional staged assessments commit atomically with closure;
 issued documents may also be recorded later. This is NOT `workflow.final`: the
-assigned PICs can still add/edit assessments and the Tax PIC/leadership can
-record payments and PSA. Generic case POST/PATCH cannot bypass SPHP closure or
+assigned PICs and leadership can still add/edit assessments and record payments.
+PSA remains limited to the assigned Tax PIC and leadership. Generic case POST/PATCH cannot bypass SPHP closure or
 rewrite its date/category. New `record-result` SKP commands are rejected with a
 refresh/workflow explanation; Himbauan BA and final SP3P2DK remain unchanged.
 
