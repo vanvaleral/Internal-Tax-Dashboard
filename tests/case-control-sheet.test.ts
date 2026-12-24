@@ -1532,6 +1532,27 @@ test("phone section pickers mirror available Clients and Profile tabs and route 
   } finally { d.dom.window.close(); }
 });
 
+test("an open Payments tab picks up the new Tax PIC without reloading the sheet", async () => {
+  const d = await dashboard("staff", {}, false, "", false, "Senior Tax Associate");
+  try {
+    d.rows[1].case_workflow = applyCaseWorkflowAction(null, workflowResult(), {
+      category:"Himbauan",actorId:"tax-b",actorName:"tax-b",taxAllowed:true,now:"2026-11-05T08:00:00Z",closed:false
+    });
+    await d.api.loadSharedCases(true);
+    const doc = d.w.document, viewport = caseViewport(d);
+    doc.querySelector('[data-toggle-himbauan-progress="saved-b"]').click();
+    await tick();
+    doc.querySelector('[data-cwf-tab="payments"]').click();
+    assert.equal(doc.querySelector('[data-cwf-action="record-payment"]'), null);
+    const pic = field(d, "saved-b", "taxPicProfileId");
+    pic.value = "tax-a";
+    await d.api.saveCaseSheetCell(pic);
+    assert.equal(caseViewport(d), viewport);
+    doc.querySelector('[data-cwf-action="record-payment"]').click();
+    assert.ok(doc.querySelector('#case-workflow-dialog [data-receipt-column="0"]'));
+  } finally { d.dom.window.close(); }
+});
+
 test("a Senior Associate can reassign another PIC's case from the grid", async () => {
   const d = await dashboard("staff", {}, false, "", false, "Senior Tax Associate");
   try {

@@ -83,8 +83,34 @@ function dialogFixture(receipts=false,final=false){
   const field=(name:string)=>dialog.querySelector(`[name="${name}"]`);
   const change=(name:string,value:string)=>{field(name).value=value;field(name).dispatchEvent(new w.Event("change",{bubbles:true}));};
   const submit=async()=>{dialog.querySelector("form").dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));await tick();};
-  return {dom,w,dialog,writes,field,change,submit,getWorkflow:()=>workflow,setFail:(value:boolean)=>fail=value};
+  return {dom,w,dialog,writes,field,change,submit,getWorkflow:()=>workflow,setFail:(value:boolean)=>fail=value,host,item,root};
 }
+
+test("payment rows distinguish pending receipts, available balance and read-only access",()=>{
+  const d=dialogFixture(true);
+  try {
+    const {host,item,root,w}=d;
+    d.dialog.remove();
+    const rowAction=(type:string)=>root.querySelector(`tbody [data-cwf-action="${type}"]`);
+    const scheduleId=item.workflow.schedule[0].id;
+    const receipt=(amount:number)=> {
+      item.workflow=applyCaseWorkflowAction(item.workflow,{type:"record-payment",requestId:randomUUID(),scheduleId,date:"2026-11-03",amount,verified:false},options);
+      host.onRefresh();
+    };
+    receipt(10000);
+    assert.ok(rowAction("record-payment"));
+    assert.equal(rowAction("verify-payment").dataset.cwfKey,item.workflow.payments[0].id);
+    receipt(20000);
+    assert.equal(rowAction("record-payment"),null);
+    assert.equal(root.querySelectorAll('tbody [data-cwf-action="verify-payment"]').length,2);
+    rowAction("verify-payment").click();
+    assert.ok(w.document.querySelector('#case-workflow-dialog [name="ntpn"]'));
+    host.canTax=false;
+    host.onRefresh();
+    assert.equal(rowAction("verify-payment"),null);
+    assert.match(root.textContent,/Only the assigned Tax PIC/);
+  } finally {d.dom.window.close();}
+});
 
 test("BA, receipt and SP3P2DK drafts survive backdrop clicks, Escape and declined discard",()=>{
   for(const kind of ["BA","receipt","SP3P2DK"]){

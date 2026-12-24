@@ -93,7 +93,10 @@
     }
 
     button:disabled {
-      cursor: wait;
+      cursor: not-allowed;
+    }
+    button:disabled:is([aria-busy="true"], [data-saving="true"]) {
+      cursor: progress;
     }
 
     .app-loading-overlay {
@@ -11362,6 +11365,9 @@
           fields.forEach(key => { if (tickets.get(key) === ticket) { tickets.delete(key); pending.values.delete(key); } });
           pending.count--;
           refreshCaseSheetRecord(record, previousId, couldEdit !== canEditCaseRecord(record));
+          if (field.endsWith("PicProfileId") && state.expandedHimbauanId === record.id) {
+            refreshExpandedCaseProgress(record.id);
+          }
           if (previousId.startsWith("case-") && !record.id.startsWith("case-")) {
             if (state.expandedHimbauanId === record.id) loadCaseProgress(record.id);
           }

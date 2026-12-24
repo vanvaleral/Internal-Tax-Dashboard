@@ -49,8 +49,35 @@
       const insertion=controls+block(examination?"Examination / SPHP":"Discussion result",note+result+response)+documents;
       body=progressHtml.replace('<div class="case-progress-viewport">','<div class="case-progress-viewport">'+insertion);
     }else if(tab==="payments"){
-      const paidBy=id=>w.payments.filter(p=>p.verified&&p.scheduleId===id).reduce((s,p)=>s+p.amount,0);
-      body=block("Payments & Instalments",!w.result?'<p class="subline">Record BA / SKP in Progress first.</p>':`<div class="case-workflow-totals"><span>Payable <strong>${money(s.total)}</strong></span><span>Paid <strong>${money(s.paid)}</strong></span><span>Remaining <strong>${money(s.total-s.paid)}</strong></span>${button(item,"set-plan","Set instalments",!available||closed||!s.total)}</div><div class="case-workflow-scroll"><table><thead><tr><th>Tax byproduct</th><th>Period</th><th>Internal target</th><th>Scheduled</th><th>Paid</th><th>Remaining</th><th>Action</th></tr></thead><tbody>${w.schedule.map(row=>{const p=w.products.find(p=>p.id===row.productId),remaining=row.amount-paidBy(row.id),reserved=w.payments.filter(p=>p.scheduleId===row.id).reduce((s,p)=>s+p.amount,0);return `<tr><td>${esc(p.tax)}</td><td>${esc(p.period)}</td><td>${date(row.due)}${remaining>0&&row.due<today()?'<span class="pill warning">Overdue</span>':""}</td><td>${money(row.amount)}</td><td>${money(paidBy(row.id))}</td><td>${money(remaining)}</td><td>${remaining>0?button(item,"record-payment","Record payment",!canTax||reserved>=row.amount,row.id):"Paid"}</td></tr>`;}).join("")||'<tr><td colspan="7">No payment required.</td></tr>'}</tbody></table></div><p class="subline">An entered NTPN counts toward the balance immediately. Receipts without NTPN are pending.</p><details><summary>Receipts (${w.payments.length})</summary><div class="case-workflow-receipts">${w.payments.map(p=>`<div>${money(p.amount)} / ${date(p.date)} / ${esc(p.proof||"Reference pending")} <span class="pill ${p.verified?"accent":"warning"}">${p.verified?"Counted":"Pending NTPN"}</span>${!p.verified?button(item,"verify-payment","Add NTPN",!canTax,p.id):""}</div>`).join("")}</div></details>`);
+      const reason=closed?"This case is closed.":host.offline?"Payments are unavailable in offline preview.":
+        !item.workflowAvailable?"Payment workflow unavailable. Contact your supervisor.":
+        !canTax?"Only the assigned Tax PIC or leadership can record payments and add NTPNs.":"";
+      const rows=w.schedule.map(row=>{
+        const product=w.products.find(p=>p.id===row.productId);
+        const receipts=w.payments.filter(p=>p.scheduleId===row.id);
+        const pending=receipts.filter(p=>!p.verified);
+        const paid=receipts.reduce((sum,p)=>sum+(p.verified?p.amount:0),0);
+        const remaining=row.amount-paid;
+        const availableBalance=remaining-pending.reduce((sum,p)=>sum+p.amount,0);
+        const actions=[];
+        if(!remaining)actions.push("Paid");
+        else if(!canTax)actions.push('<span data-payment-state>View only</span>');
+        else {
+          if(availableBalance>0)actions.push(button(item,"record-payment","Record payment",false,row.id));
+          if(pending.length===1)actions.push(button(item,"verify-payment","Add NTPN",false,pending[0].id));
+          if(pending.length>1)actions.push(`<details><summary><span data-payment-state>Pending NTPN</span> (${pending.length})</summary>${pending.map(p=>`<div>${date(p.date)} / ${money(p.amount)} ${button(item,"verify-payment","Add NTPN",false,p.id)}</div>`).join("")}</details>`);
+        }
+        return `<tr><td>${esc(product.tax)}</td><td>${esc(product.period)}</td><td>${date(row.due)}${remaining>0&&row.due<today()?'<span class="pill warning">Overdue</span>':""}</td>
+          <td>${money(row.amount)}</td><td>${money(paid)}</td><td>${money(remaining)}</td><td>${actions.join(" ")}</td></tr>`;
+      }).join("");
+      body=block("Payments & Instalments",!w.result?'<p class="subline">Record BA / SKP in Progress first.</p>':`
+        ${reason?`<p class="case-progress-notice">${esc(reason)}</p>`:""}
+        <div class="case-workflow-totals"><span>Payable <strong>${money(s.total)}</strong></span><span>Paid <strong>${money(s.paid)}</strong></span><span>Remaining <strong>${money(s.total-s.paid)}</strong></span>
+        ${available&&!closed&&s.total?button(item,"set-plan","Set instalments"):""}</div>
+        <div class="case-workflow-scroll"><table><thead><tr><th>Tax byproduct</th><th>Period</th><th>Internal target</th><th>Scheduled</th><th>Paid</th><th>Remaining</th><th>Action</th></tr></thead>
+        <tbody>${rows||'<tr><td colspan="7">No payment required.</td></tr>'}</tbody></table></div>
+        <p class="subline">An entered NTPN counts toward the balance immediately. Receipts without NTPN are pending.</p>
+        <details><summary>Receipts (${w.payments.length})</summary><div class="case-workflow-receipts">${w.payments.map(p=>`<div>${money(p.amount)} / ${date(p.date)} / ${esc(p.proof||"Reference pending")} <span class="pill ${p.verified?"accent":"warning"}">${p.verified?"Counted":"Pending NTPN"}</span>${!p.verified&&canTax?button(item,"verify-payment","Add NTPN",false,p.id):""}</div>`).join("")}</div></details>`);
     }else if(tab==='psa'&&examination){
       const counts=window.CaseAssessmentUI?.count([item]);
       body=`<div class="case-assessment-heading"><p class="subline">${counts?.ongoing||0} ongoing / ${counts?.successful||0} successful / ${counts?.rejected||0} rejected</p><button type="button" class="tiny-btn" data-cwf-case="${esc(item.id)}" data-cwf-penalty>Open in Penalty Removal</button></div>`+(window.CaseAssessmentUI?.documents(item,host,'psa')||'');
